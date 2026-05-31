@@ -23,6 +23,10 @@
 [![Support](https://img.shields.io/badge/%20-Support%20Me-darkgreen?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/quadFlyerFW)
 </div>
 
+<p align="center">
+Wenn euch die App gefällt würde ich mich über einen Stern ⭐ von euch freuen. 🤗 
+</p>
+
 > 🇬🇧 **English readme** → [README.md](README.md)
 
 
