@@ -3,6 +3,17 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.0
+
+- **📦 Add-on lädt jetzt pre-built von GHCR** statt lokal zu bauen:
+  - Du siehst beim Update einen echten Fortschritt in % (statt nur
+    „Lädt…").
+  - Jeder Install/Update zählt im GHCR-Package-Counter.
+  - Schneller, weil dein HA-Host nicht mehr selbst bauen muss
+    (besonders wichtig auf RaspberryPi).
+- **🎨 Chat-Scroll-Buttons** sitzen jetzt dichter am Rand und sind
+  optisch besser sichtbar (blauer Border + Hintergrund).
+
 ## 1.3.9
 
 - **🔽 Scroll-Buttons jetzt wirklich schwebend** (`position: fixed`)

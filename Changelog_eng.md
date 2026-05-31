@@ -16,6 +16,53 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.0] — 2026-05-31
+
+📦 **HA add-on: pre-built image pull instead of local build →
+layer-by-layer progress % + GHCR download counter.**
+
+### Changed
+- **🏗 HA add-on no longer builds locally on the user's host** —
+  `hermes_portal/config.yaml` gets an `image:` field
+  (`ghcr.io/jayjojayson/hermes-portal/hermes-portal-addon`). HA
+  Supervisor pulls the pre-built image directly from GHCR instead of
+  building it on the HA host (often a Raspberry Pi). Benefits:
+  - **📊 Update progress with %** instead of endless "Loading…" —
+    Docker pull shows layer-by-layer progress, and our Dockerfile is
+    now intentionally split into many small layers (apk → pip →
+    monaco → i18n → templates → static → *.py → run.sh).
+  - **📈 GHCR package downloads are counted** — every HA install/
+    update counts as a pull in the GHCR stats
+    (https://github.com/jayjojayson/Hermes-Portal/pkgs/container/hermes-portal%2Fhermes-portal-addon).
+  - **⚡ Faster, offloads the HA host** — no more 5-minute build on a
+    Raspberry Pi (the Dockerfile previously did `git clone` + pip
+    install + Monaco download locally).
+- **🐳 Dockerfile refactor** — no more `git clone` (CI checkout
+  provides the files directly via multi-layer `COPY`). Build-friendly
+  layer structure:
+  1. System packages (`apk add`)
+  2. Python deps (`pip install -r requirements.txt`)
+  3. Monaco editor (`fetch_monaco.py`)
+  4. i18n
+  5. templates
+  6. static
+  7. App Python modules
+  8. HA entry (`run.sh`)
+
+### Added
+- **🔄 New GitHub Actions workflow `.github/workflows/addon.yml`** —
+  builds the add-on image multi-arch (amd64 + aarch64) via matrix +
+  manifest, pushes to `ghcr.io/.../hermes-portal-addon:VERSION` and
+  `:latest`. Triggers on push-to-main (when `hermes_portal/**`,
+  `_wiki_server/**` or the workflow file changes) and on tag push
+  (`v*.*.*`). GHA cache between builds for speed.
+- **🎨 Scroll FAB styling tweaked** (user request v1.3.10):
+  `right: 5px; bottom: 30px;` (closer to the edge), buttons with
+  blue border (`#325abc`) and background (`#30426f`) — visibly
+  brighter than the previous subdued grey buttons.
+
+---
+
 ## [1.3.9] — 2026-05-31
 
 🐛 **Hotfix: FAB truly floating (position:fixed) + click works on page-scroll layouts too.**

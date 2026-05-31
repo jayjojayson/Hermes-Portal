@@ -3,13 +3,20 @@
 
 name: Hermes Portal
 description: Webfrontend für den Hermes-Agent — Wiki, News, Briefing, Aufgaben, Explorer und Chat.
-version: "1.3.9"
+version: "1.4.0"
 slug: hermes_portal
 init: false
 arch:
   - amd64
   - aarch64
 url: https://github.com/jayjojayson/Hermes-Portal
+# Pre-built Image-Pull statt lokalem Build (ab v1.4.0). Vorteile für den User:
+#   1. Korrekte Layer-für-Layer-Fortschrittsanzeige in % beim HA-Update
+#      (lokaler Build zeigte nur „Lädt…" ohne Prozent)
+#   2. Jeder HA-Install/Update zählt als Download in GHCR-Packages
+#   3. Schneller — kein Build auf dem HA-Host nötig (entlastet schwache Geräte)
+# Das Bild wird vom .github/workflows/addon.yml gebaut + gepusht.
+image: "ghcr.io/jayjojayson/hermes-portal/hermes-portal-addon"
 panel_icon: mdi:robot-happy
 panel_admin: true
 ingress: true

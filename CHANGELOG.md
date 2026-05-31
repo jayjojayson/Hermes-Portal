@@ -16,6 +16,53 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.0] — 2026-05-31
+
+📦 **HA-Add-on: Pre-built Image-Pull statt lokaler Build →
+Layer-für-Layer-Progress-% + GHCR-Download-Counter.**
+
+### Changed
+- **🏗 HA-Add-on baut nicht mehr lokal beim User** — `hermes_portal/
+  config.yaml` bekommt ein `image:`-Feld
+  (`ghcr.io/jayjojayson/hermes-portal/hermes-portal-addon`). HA-
+  Supervisor zieht das fertige Image direkt von GHCR statt es auf
+  dem HA-Host (oft ein RaspberryPi) zu bauen. Vorteile:
+  - **📊 Update-Fortschritt mit %** statt endlosem „Lädt…" —
+    Docker-Pull zeigt Layer-für-Layer-Progress, und unser Dockerfile
+    ist jetzt bewusst in viele kleine Layer aufgeteilt (apk → pip →
+    monaco → i18n → templates → static → *.py → run.sh).
+  - **📈 GHCR-Package-Downloads werden gezählt** — jeder HA-Install
+    /-Update zählt als Pull in den GHCR-Statistiken
+    (https://github.com/jayjojayson/Hermes-Portal/pkgs/container/hermes-portal%2Fhermes-portal-addon).
+  - **⚡ Schneller, entlastet den HA-Host** — kein 5-Minuten-Build
+    auf einem RaspberryPi mehr (vorher zog der Dockerfile per
+    `git clone` die Sourcen + pip-install + Monaco-Download lokal).
+- **🐳 Dockerfile-Refactor** — kein `git clone` mehr (CI-Checkout
+  liefert die Files direkt via Multi-Layer `COPY`). Multi-Stage-
+  Buildfreundliche Layer-Struktur:
+  1. System-Pakete (`apk add`)
+  2. Python-Deps (`pip install -r requirements.txt`)
+  3. Monaco-Editor (`fetch_monaco.py`)
+  4. i18n
+  5. templates
+  6. static
+  7. App-Python-Module
+  8. HA-Entry (`run.sh`)
+
+### Added
+- **🔄 Neuer GitHub-Actions-Workflow `.github/workflows/addon.yml`** —
+  baut das Add-on-Image multi-arch (amd64 + aarch64) via Matrix +
+  Manifest, pusht nach `ghcr.io/.../hermes-portal-addon:VERSION` und
+  `:latest`. Triggert auf push-to-main (wenn `hermes_portal/**`,
+  `_wiki_server/**` oder die Workflow-Datei sich ändert) und auf
+  Tag-Push (`v*.*.*`). GHA-Cache zwischen Builds für Geschwindigkeit.
+- **🎨 Scroll-FAB-Styling angepasst** (User-Wunsch v1.3.10):
+  `right: 5px; bottom: 30px;` (dichter am Rand), Buttons mit blauem
+  Border (`#325abc`) und Hintergrund (`#30426f`) — deutlich besser
+  sichtbar als die dezenten grauen Buttons davor.
+
+---
+
 ## [1.3.9] — 2026-05-31
 
 🐛 **Hotfix: FAB schwebend (position:fixed) + Klick funktioniert auch

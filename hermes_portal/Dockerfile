@@ -3,41 +3,73 @@ FROM $BUILD_FROM
 
 # Home-Assistant-Add-on: Hermes Portal
 # ------------------------------------
-# Baut sich self-contained — zieht die Portal-Sourcen direkt aus dem Git-Tag
-# `v${BUILD_VERSION}` (BUILD_VERSION wird von HA-Supervisor automatisch aus
-# `config.yaml` → `version:` gesetzt). Damit gibt es keine vorgenerierten
-# rootfs/-Artefakte im Repo und der Build läuft 1:1 wie auf einem Maintainer-PC.
+# Pre-built im CI auf GHCR gepusht (siehe .github/workflows/addon.yml). HA-
+# Supervisor zieht das fertige Image statt lokal zu bauen — gibt User korrekte
+# Layer-für-Layer-Fortschrittsanzeige beim Update und zählt jeden HA-Install
+# als GHCR-Package-Download.
+#
+# Layer-Struktur ist bewusst granular gehalten, damit Docker-Pull viele kleine
+# Schritte zeigt (statt eines großen "Lädt…" ohne Prozent).
 
 ARG BUILD_VERSION
 
-# OCI-Labels (vorher in der seit HA 2024 deprecated build.yaml)
+# OCI-Labels
 LABEL org.opencontainers.image.title="Hermes Portal" \
       org.opencontainers.image.description="Webfrontend für den Hermes-Agent" \
       org.opencontainers.image.source="https://github.com/jayjojayson/Hermes-Portal" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${BUILD_VERSION}"
 
-RUN apk add --no-cache python3 py3-pip openssh-client tzdata curl tini git
+# ─────────────────────────────────────────────────────────────────────
+# Layer 1: System-Pakete (selten geändert → gut gecached)
+# ─────────────────────────────────────────────────────────────────────
+RUN apk add --no-cache python3 py3-pip openssh-client tzdata curl tini
 
 WORKDIR /app
 
-# Portal-Sourcen aus dem getaggten Release ziehen
-RUN git clone --depth 1 --branch "v${BUILD_VERSION}" \
-        https://github.com/jayjojayson/Hermes-Portal.git /tmp/portal \
-    && cp -a /tmp/portal/_wiki_server/. /app/ \
-    && rm -rf /tmp/portal
-
-# Python-Dependencies installieren (Alpine: --break-system-packages nötig)
+# ─────────────────────────────────────────────────────────────────────
+# Layer 2: Python-Dependencies — separater Layer damit Code-Änderungen
+#          (templates/static/i18n) den teuren pip-install nicht invalidieren.
+# ─────────────────────────────────────────────────────────────────────
+COPY _wiki_server/requirements.txt /app/requirements.txt
 RUN pip install --break-system-packages --no-cache-dir -r /app/requirements.txt
 
-# Monaco-Editor offline-bundeln (~14 MB JS/CSS für Chat-Code-Editor)
+# ─────────────────────────────────────────────────────────────────────
+# Layer 3: Monaco-Editor (~14 MB JS/CSS) — eigenes Layer, weil das beim
+#          ersten Build groß ist und sich danach selten ändert.
+# ─────────────────────────────────────────────────────────────────────
+COPY _wiki_server/scripts /app/scripts
 RUN python3 /app/scripts/fetch_monaco.py
 
-# HA-spezifischer Entry-Point (bashio-Wrapper, liest Add-on-Optionen)
-COPY run.sh /run.sh
+# ─────────────────────────────────────────────────────────────────────
+# Layer 4-7: App-Code in mehreren COPY-Schritten — jede Direktwie-
+#            Änderung erzeugt nur einen kleinen Layer-Diff, HA-Supervisor
+#            zeigt damit beim Update mehr Progress-Ticks.
+# ─────────────────────────────────────────────────────────────────────
+COPY _wiki_server/i18n      /app/i18n
+COPY _wiki_server/templates /app/templates
+COPY _wiki_server/static    /app/static
+COPY _wiki_server/__version__.py \
+     _wiki_server/config.py \
+     _wiki_server/hermes_client.py \
+     _wiki_server/i18n.py \
+     _wiki_server/wiki_app.py \
+     _wiki_server/entry_pyinstaller.py \
+     /app/
+
+# Optional: Defaults für die config.json (wird beim ersten Start nach
+# /data/config.json kopiert wenn die noch leer ist)
+COPY _wiki_server/config.defaults.json /app/config.defaults.json
+
+# ─────────────────────────────────────────────────────────────────────
+# Layer 8: HA-Entry-Point
+# ─────────────────────────────────────────────────────────────────────
+COPY hermes_portal/run.sh /run.sh
 RUN chmod +x /run.sh
 
 ENV HP_DATA_DIR=/data \
-    HP_CONFIG_FILE=/data/config.json
+    HP_CONFIG_FILE=/data/config.json \
+    PYTHONUNBUFFERED=1
 
 EXPOSE 8090
 # Auf Alpine landet `tini` unter /sbin/tini (nicht /usr/bin/tini wie auf Debian).

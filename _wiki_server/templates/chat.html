@@ -325,8 +325,8 @@ body.chat-splitter-dragging * { user-select: none !important; }
    dem Bild/Scrollbereich". */
 .chat-scroll-fab {
     position: fixed;
-    right: 24px;
-    bottom: 180px;       /* über Input-Section + Bottom-Safe-Area */
+    right: 5px;          /* User-Wunsch v1.3.10: dichter am rechten Rand */
+    bottom: 30px;        /* User-Wunsch v1.3.10: tiefer/näher am Rand */
     z-index: 100;        /* über allem im Chat-Bereich */
     display: flex;
     flex-direction: column;
@@ -336,8 +336,8 @@ body.chat-splitter-dragging * { user-select: none !important; }
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    border: 1px solid var(--border, #2a2e38);
-    background: var(--surface2, #1a1d24);
+    border: 1px solid #325abc;   /* User-Wunsch v1.3.10: kräftiger Rand */
+    background: #30426f;          /* User-Wunsch v1.3.10: blauer Hintergrund */
     color: var(--text-secondary, #b0b6c0);
     font-size: 1.05rem;
     cursor: pointer;

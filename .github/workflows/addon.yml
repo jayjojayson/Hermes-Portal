@@ -1,0 +1,123 @@
+name: Build & Push HA Add-on Image
+
+# Baut das Home-Assistant-Add-on-Image (mehrarch) und pusht es nach GHCR.
+# Der HA-Supervisor zieht dieses Image direkt statt lokal zu bauen
+# (config.yaml → image:), wodurch der User:
+#   - eine korrekte Layer-für-Layer-Fortschrittsanzeige in % bekommt,
+#   - jeder Install/Update als GHCR-Package-Download gezählt wird.
+#
+# Trigger:
+#   - Push auf main wenn Add-on-/Backend-Files sich ändern
+#   - Manuell via "Run workflow"
+#   - Tag-Push (v*.*.*)  → bestätigt nochmal beim Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'hermes_portal/**'
+      - '_wiki_server/**'
+      - '.github/workflows/addon.yml'
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  # Mehrere schnell hintereinander folgende Pushs → nur der letzte baut komplett.
+  group: addon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & push (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            base: ghcr.io/home-assistant/amd64-base:3.19
+          - arch: aarch64
+            platform: linux/arm64
+            base: ghcr.io/home-assistant/aarch64-base:3.19
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version + lowercase owner
+        id: meta
+        shell: bash
+        run: |
+          VERSION=$(grep '^version:' hermes_portal/config.yaml | awk '{print $2}' | tr -d '"')
+          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "owner=$OWNER_LC" >> "$GITHUB_OUTPUT"
+
+      - name: Build & push (${{ matrix.arch }})
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./hermes_portal/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          build-args: |
+            BUILD_FROM=${{ matrix.base }}
+            BUILD_VERSION=${{ steps.meta.outputs.version }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermes-portal/hermes-portal-addon-${{ matrix.arch }}:${{ steps.meta.outputs.version }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermes-portal/hermes-portal-addon-${{ matrix.arch }}:latest
+          cache-from: type=gha,scope=addon-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=addon-${{ matrix.arch }}
+
+  manifest:
+    name: Combine multi-arch manifest
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version + owner
+        id: meta
+        shell: bash
+        run: |
+          VERSION=$(grep '^version:' hermes_portal/config.yaml | awk '{print $2}' | tr -d '"')
+          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "owner=$OWNER_LC" >> "$GITHUB_OUTPUT"
+
+      - name: Create + push manifest (versioned)
+        run: |
+          IMG="ghcr.io/${{ steps.meta.outputs.owner }}/hermes-portal/hermes-portal-addon"
+          VER="${{ steps.meta.outputs.version }}"
+          # HA-Supervisor erwartet die Architektur als Suffix am Image-Namen
+          # — config.yaml hat `image: "…/hermes-portal-addon"`, HA hängt dann
+          # `-amd64` bzw. `-aarch64` an. Wir pushen pro-Arch-Tags (oben) +
+          # zusätzlich einen kombinierten Manifest unter dem Plain-Namen für
+          # Tools, die das selbst auflösen können.
+          docker buildx imagetools create \
+            -t "${IMG}:${VER}" \
+            -t "${IMG}:latest" \
+            "${IMG}-amd64:${VER}" \
+            "${IMG}-aarch64:${VER}"
