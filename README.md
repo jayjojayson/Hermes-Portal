@@ -331,5 +331,6 @@ Apache License 2.0 — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  <sub>Made with ☕ and 🤖 · <a href="README.de.md">🇩🇪 Deutsche Version</a></sub>
+  <sub>Made with ☕ and 🤖 · <a href="README.de.md">🇩🇪 Deutsche Version</a></sub>  
+  <sub>Used claude to make this·</sub>
 </p>
