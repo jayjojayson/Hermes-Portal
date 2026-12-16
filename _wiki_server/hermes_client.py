@@ -61,6 +61,132 @@ class FileStat:
     modified: float
 
 
+# Marker, mit dem ``_SSHBackend.spawn`` die Remote-PID auf stderr meldet.
+_PID_MARKER = "__HP_PID__="
+
+
+class ProcessHandle:
+    """Laufender Prozess (lokal oder remote), der gestoppt werden kann.
+
+    ``wait()`` blockiert bis zum Ende und liefert ein :class:`CmdResult`.
+    ``stop()`` schickt erst SIGINT (Hermes räumt dann sauber auf) und nach
+    einer Gnadenfrist SIGTERM.
+    """
+
+    def wait(self, timeout: int) -> CmdResult:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+    def stop(self, grace: float = 4.0) -> None:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+
+class _LocalProcessHandle(ProcessHandle):
+    def __init__(self, proc: "subprocess.Popen"):
+        self.proc = proc
+
+    def wait(self, timeout: int) -> CmdResult:
+        try:
+            out, err = self.proc.communicate(timeout=timeout)
+            return CmdResult(self.proc.returncode, out or "", err or "")
+        except subprocess.TimeoutExpired:
+            self.stop()
+            try:
+                out, err = self.proc.communicate(timeout=10)
+            except Exception:
+                out, err = "", ""
+            return CmdResult(-1, out or "", (err or "") + f"\nTimeout nach {timeout}s")
+
+    def stop(self, grace: float = 4.0) -> None:
+        import signal
+        if self.proc.poll() is not None:
+            return
+        try:
+            if hasattr(os, "killpg"):
+                os.killpg(self.proc.pid, signal.SIGINT)
+            else:  # Windows
+                self.proc.terminate()
+        except Exception:
+            pass
+
+        def _escalate():
+            time.sleep(grace)
+            if self.proc.poll() is None:
+                try:
+                    if hasattr(os, "killpg"):
+                        os.killpg(self.proc.pid, signal.SIGTERM)
+                    else:
+                        self.proc.kill()
+                except Exception:
+                    pass
+        import threading
+        threading.Thread(target=_escalate, daemon=True).start()
+
+
+class _SSHProcessHandle(ProcessHandle):
+    def __init__(self, backend: "_SSHBackend", chan):
+        self.backend = backend
+        self.chan = chan
+        self.pid: Optional[int] = None
+        self._stderr_head = b""
+
+    def _parse_pid(self, stderr: bytes) -> bytes:
+        """Entfernt die PID-Zeile aus stderr und merkt sich die PID."""
+        if self.pid is not None:
+            return stderr
+        self._stderr_head += stderr
+        if b"\n" not in self._stderr_head:
+            return b""
+        first, rest = self._stderr_head.split(b"\n", 1)
+        line = first.decode("utf-8", errors="replace").strip()
+        if line.startswith(_PID_MARKER):
+            try:
+                self.pid = int(line[len(_PID_MARKER):])
+            except ValueError:
+                self.pid = -1
+            return rest
+        self.pid = -1
+        return self._stderr_head
+
+    def wait(self, timeout: int) -> CmdResult:
+        chan = self.chan
+        start = time.time()
+        stdout, stderr = b"", b""
+        try:
+            while True:
+                if chan.recv_ready():
+                    stdout += chan.recv(65536)
+                if chan.recv_stderr_ready():
+                    stderr += self._parse_pid(chan.recv_stderr(65536))
+                if chan.exit_status_ready():
+                    while chan.recv_ready():
+                        stdout += chan.recv(65536)
+                    while chan.recv_stderr_ready():
+                        stderr += self._parse_pid(chan.recv_stderr(65536))
+                    rc = chan.recv_exit_status()
+                    return CmdResult(rc, stdout.decode("utf-8", errors="replace"),
+                                     stderr.decode("utf-8", errors="replace"))
+                if time.time() - start > timeout:
+                    self.stop()
+                    chan.close()
+                    return CmdResult(-1, stdout.decode("utf-8", errors="replace"),
+                                     stderr.decode("utf-8", errors="replace") + f"\nTimeout nach {timeout}s")
+                time.sleep(0.05)
+        except Exception as ex:
+            return CmdResult(-1, stdout.decode("utf-8", errors="replace"), f"SSH-Fehler: {ex}")
+
+    def stop(self, grace: float = 4.0) -> None:
+        if self.pid and self.pid > 0:
+            pid = str(self.pid)
+            # SIGINT, nach Gnadenfrist SIGTERM – läuft auf dem Agent-Host im Hintergrund.
+            script = f"kill -INT {pid} 2>/dev/null; (sleep {int(grace)}; kill -TERM {pid} 2>/dev/null) >/dev/null 2>&1 &"
+            self.backend.run(["sh", "-c", script], timeout=10)
+        else:
+            try:
+                self.chan.close()
+            except Exception:
+                pass
+
+
 # ---------------------------------------------------------------------------
 # Backends
 # ---------------------------------------------------------------------------
@@ -73,13 +199,6 @@ class _LocalBackend:
         try:
             return Path(path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
-            return None
-
-    def read_bytes(self, path: str) -> Optional[bytes]:
-        """Roh-Bytes lesen — für Bild-/PDF-Vorschau im Chat."""
-        try:
-            return Path(path).read_bytes()
-        except OSError:
             return None
 
     def write_text(self, path: str, content: str) -> bool:
@@ -122,6 +241,17 @@ class _LocalBackend:
         except OSError:
             return False
 
+    def rename(self, src: str, dst: str) -> bool:
+        """Verschiebt/benennt um. Schlägt fehl, wenn ``dst`` schon existiert."""
+        try:
+            if Path(dst).exists():
+                return False
+            Path(dst).parent.mkdir(parents=True, exist_ok=True)
+            os.rename(src, dst)
+            return True
+        except OSError:
+            return False
+
     def remove(self, path: str) -> bool:
         try:
             p = Path(path)
@@ -156,6 +286,17 @@ class _LocalBackend:
             return CmdResult(127, "", f"Befehl nicht gefunden: {ex}")
         except Exception as ex:  # pragma: no cover
             return CmdResult(-1, "", f"Fehler: {ex}")
+
+    def spawn(self, argv: List[str], *, cwd: Optional[str] = None) -> ProcessHandle:
+        """Startet einen Prozess in eigener Prozessgruppe (stoppbar via killpg)."""
+        kwargs: dict = {}
+        if os.name == "posix":
+            kwargs["start_new_session"] = True
+        proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace", cwd=cwd, **kwargs,
+        )
+        return _LocalProcessHandle(proc)
 
     def statvfs(self, path: str) -> Optional[Tuple[int, int]]:
         try:
@@ -436,6 +577,24 @@ class _SSHBackend:
             except Exception:
                 return False
 
+    def rename(self, src: str, dst: str) -> bool:
+        if not self._ensure_connected() or self._sftp is None:
+            return False
+        with self._lock:
+            try:
+                try:
+                    self._sftp.stat(dst)
+                    return False  # Ziel existiert bereits
+                except IOError:
+                    pass
+                parent = "/".join(dst.rstrip("/").split("/")[:-1])
+                if parent:
+                    self._mkdir_p_unlocked(parent)
+                self._sftp.rename(src, dst)
+                return True
+            except Exception:
+                return False
+
     def remove(self, path: str) -> bool:
         if not self._ensure_connected() or self._sftp is None:
             return False
@@ -458,45 +617,76 @@ class _SSHBackend:
         cmd = " ".join(shlex.quote(a) for a in argv)
         if cwd:
             cmd = f"cd {shlex.quote(cwd)} && {cmd}"
-        with self._lock:
-            try:
-                transport = self._client.get_transport()
-                assert transport is not None
-                chan = transport.open_session()
-                chan.settimeout(timeout)
-                if env:
-                    # Nur einfache String-Envs senden
-                    for k, v in env.items():
-                        try:
-                            chan.update_environment({k: str(v)})  # type: ignore[attr-defined]
-                        except Exception:
-                            pass
-                chan.exec_command(cmd)
-                start = time.time()
-                stdout = b""
-                stderr = b""
-                while True:
-                    if chan.recv_ready():
+        try:
+            chan = self._open_exec_channel(cmd, timeout=timeout, env=env)
+        except Exception as ex:
+            return CmdResult(-1, "", f"SSH-Fehler: {ex}")
+        # Wichtig: Das Auslesen läuft OHNE self._lock. Ein paramiko-Transport
+        # kann mehrere Channels parallel bedienen; nur der SFTP-Client ist
+        # nicht thread-safe. Früher hielt ``run`` den Lock für die gesamte
+        # Laufzeit des Befehls – ein Chat-Aufruf von mehreren Minuten hat
+        # damit jeden Datei-Zugriff des Portals (Explorer, Wiki, Dashboard)
+        # blockiert.
+        try:
+            start = time.time()
+            stdout = b""
+            stderr = b""
+            while True:
+                if chan.recv_ready():
+                    stdout += chan.recv(65536)
+                if chan.recv_stderr_ready():
+                    stderr += chan.recv_stderr(65536)
+                if chan.exit_status_ready():
+                    # Reste lesen
+                    while chan.recv_ready():
                         stdout += chan.recv(65536)
-                    if chan.recv_stderr_ready():
+                    while chan.recv_stderr_ready():
                         stderr += chan.recv_stderr(65536)
-                    if chan.exit_status_ready():
-                        # Reste lesen
-                        while chan.recv_ready():
-                            stdout += chan.recv(65536)
-                        while chan.recv_stderr_ready():
-                            stderr += chan.recv_stderr(65536)
-                        rc = chan.recv_exit_status()
-                        return CmdResult(rc,
-                                         stdout.decode("utf-8", errors="replace"),
-                                         stderr.decode("utf-8", errors="replace"))
-                    if time.time() - start > timeout:
-                        chan.close()
-                        return CmdResult(-1, stdout.decode("utf-8", errors="replace"),
-                                         stderr.decode("utf-8", errors="replace") + f"\nTimeout nach {timeout}s")
-                    time.sleep(0.05)
-            except Exception as ex:
-                return CmdResult(-1, "", f"SSH-Fehler: {ex}")
+                    rc = chan.recv_exit_status()
+                    return CmdResult(rc,
+                                     stdout.decode("utf-8", errors="replace"),
+                                     stderr.decode("utf-8", errors="replace"))
+                if time.time() - start > timeout:
+                    chan.close()
+                    return CmdResult(-1, stdout.decode("utf-8", errors="replace"),
+                                     stderr.decode("utf-8", errors="replace") + f"\nTimeout nach {timeout}s")
+                time.sleep(0.05)
+        except Exception as ex:
+            return CmdResult(-1, "", f"SSH-Fehler: {ex}")
+
+    def _open_exec_channel(self, cmd: str, *, timeout: int, env: Optional[dict] = None):
+        """Öffnet einen Exec-Channel (nur das Öffnen läuft unter dem Lock)."""
+        with self._lock:
+            transport = self._client.get_transport() if self._client else None
+            if transport is None:
+                raise RuntimeError("keine SSH-Verbindung")
+            chan = transport.open_session()
+            chan.settimeout(timeout)
+            if env:
+                # Nur einfache String-Envs senden
+                for k, v in env.items():
+                    try:
+                        chan.update_environment({k: str(v)})  # type: ignore[attr-defined]
+                    except Exception:
+                        pass
+            chan.exec_command(cmd)
+            return chan
+
+    def spawn(self, argv: List[str], *, cwd: Optional[str] = None) -> "ProcessHandle":
+        """Startet einen Remote-Prozess, der später gestoppt werden kann.
+
+        Die Shell gibt vor dem ``exec`` ihre PID auf stderr aus; durch das
+        ``exec`` hat der eigentliche Prozess genau diese PID. So kann
+        :meth:`ProcessHandle.stop` ihn per ``kill -INT`` gezielt beenden.
+        """
+        if not self._ensure_connected() or self._client is None:
+            raise RuntimeError(f"SSH nicht verbunden: {self._last_connect_error}")
+        inner = " ".join(shlex.quote(a) for a in argv)
+        cmd = f"echo {_PID_MARKER}$$ 1>&2; exec {inner} </dev/null"
+        if cwd:
+            cmd = f"cd {shlex.quote(cwd)} && {{ {cmd}; }}"
+        chan = self._open_exec_channel(cmd, timeout=24 * 3600)
+        return _SSHProcessHandle(self, chan)
 
     def statvfs(self, path: str) -> Optional[Tuple[int, int]]:
         # Über df ausführen
@@ -649,12 +839,12 @@ class HermesClient:
 
     # --- Delegations ---------------------------------------------------
     def read_text(self, path: str) -> Optional[str]:                    return self._backend().read_text(path)
-    def read_bytes(self, path: str) -> Optional[bytes]:                  return self._backend().read_bytes(path)
     def write_text(self, path: str, content: str) -> bool:              return self._backend().write_text(path, content)
     def exists(self, path: str) -> bool:                                return self._backend().exists(path)
     def is_dir(self, path: str) -> bool:                                return self._backend().is_dir(path)
     def list_dir(self, path: str) -> List[DirEntry]:                    return self._backend().list_dir(path)
     def mkdir(self, path: str) -> bool:                                 return self._backend().mkdir(path)
+    def rename(self, src: str, dst: str) -> bool:                       return self._backend().rename(src, dst)
     def remove(self, path: str) -> bool:                                return self._backend().remove(path)
     def statvfs(self, path: str) -> Optional[Tuple[int, int]]:          return self._backend().statvfs(path)
     def mtime(self, path: str) -> Optional[float]:                      return self._backend().mtime(path)
@@ -670,6 +860,10 @@ class HermesClient:
     def run(self, argv: List[str], *, timeout: int = 120, cwd: Optional[str] = None,
             env: Optional[dict] = None) -> CmdResult:
         return self._backend().run(argv, timeout=timeout, cwd=cwd, env=env)
+
+    def spawn(self, argv: List[str], *, cwd: Optional[str] = None) -> ProcessHandle:
+        """Startet einen stoppbaren Prozess (wirft bei Fehlern, z.B. Binary fehlt)."""
+        return self._backend().spawn(argv, cwd=cwd)
 
     # --- JSON-Convenience ---------------------------------------------
     def read_json(self, path: str, default: Any = None) -> Any:

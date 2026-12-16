@@ -3,6 +3,22 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.1
+
+- **💬 Chat zeigt die Hermes-Sessions** in der Seitenleiste (wie die
+  Hermes-Desktop-App): fortsetzen, umbenennen, löschen, suchen.
+- **⏹ Echter Stopp-Button**, Tool-Aufrufe und Gedankengang als
+  aufklappbare Blöcke, Markdown-Antworten mit anklickbaren Dateipfaden.
+- **📝 Dateien im Chat bearbeiten**: Dateibaum mit Anlegen, Upload,
+  Umbenennen, Löschen; Editor mit Strg/Cmd+S und Konflikterkennung.
+- **🗂️ Explorer importiert ganze Ordner und ZIP-/TAR-Archive**,
+  Ordner lassen sich als ZIP herunterladen.
+- **🧹 Ungenutzter Portal-Scheduler entfernt** — geplante Aufgaben
+  laufen wie bisher über Hermes-Cronjobs.
+- **🐛 Fehler behoben**: SSH-Blockade während eines Chats,
+  Zeitplan-Berechnung, Nutzungsstatistik, Quick-Prompts mit Backslash,
+  Wiki-Frontmatter.
+
 ## 1.4.0
 
 - **📦 Add-on lädt jetzt pre-built von GHCR** statt lokal zu bauen:

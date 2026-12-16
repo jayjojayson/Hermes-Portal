@@ -41,23 +41,16 @@ dark-mode web UI:
 - **📰 News** — RSS aggregator (configurable)
 - **☕ Briefing** — Daily auto-generated briefing (weather, GitHub, crypto, transit, …)
 - **✅ Tasks** — Task list with assignee (agent + user)
-- **📂 Explorer** — File browser for your exchange folder
-- **💬 Chat** — Direct line to the agent, with:
-  - 🎤 Voice input (Browser Web Speech API)
-  - 📁 Server-side folder picker (or SMB mount path)
-  - 📝 Built-in Monaco code editor (dark + light theme) with image & PDF preview
-  - ↑↓ Jump-to-top / jump-to-bottom buttons + auto-scroll to the latest message
-  - ✎ Rename / 🗑 delete chat sessions
-  - ⏹ Stop button (aborts the running generation)
-
-  > **Slash commands** (`/new`, `/reset`, `/model`, …) are **not**
-  > interpreted by the Portal — type them and they're sent verbatim to the
-  > Hermes Agent. Whether `/reset` actually starts a fresh session depends on
-  > whether your agent handles slash commands in `hermes -z` mode (many only
-  > handle them in interactive REPL mode). The ⏹ **Stop button is the
-  > exception**: it works Portal-side via an AbortController, independent of
-  > the agent. To start a clean session, use the **+** button in the session
-  > sidebar instead.
+- **📂 Explorer** — File browser for your exchange folder: upload files, whole folders (drag & drop) and ZIP/TAR archives (extracted on import), download folders as ZIP
+- **💬 Chat** — Work with Hermes like in the desktop app:
+  - 🗂️ Sidebar with your **Hermes sessions** (read from `~/.hermes/state.db`), grouped by day, with search — resume, ✎ rename, 🗑 delete
+  - ⏹ Real stop button (stops the running Hermes process, local and SSH)
+  - ⚙️ Tool calls and 💭 reasoning as collapsible blocks, Markdown replies with copyable code, clickable file paths
+  - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
+  - 📎 Attachments land in the exchange folder on the VM, so Hermes can read them in SSH mode too
+  - 🎤 Voice input (Browser Web Speech API) · 📁 Server-side folder picker (or SMB mount path)
+  - `/new` and `/stop` are handled by the Portal; everything else is sent to Hermes as-is
+  - Optional **Yolo mode** in Settings lets Hermes run commands without asking (the Portal has no approval dialogs)
 - **⚡ Activity** — Live log of all Hermes actions
 - **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage stats, App config (with SSH key wizard), Support
 - **🌐 UI in 4 languages** — English (default), German, Spanish, French (community-contributable JSON tables under `_wiki_server/i18n/`)

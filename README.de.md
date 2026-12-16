@@ -43,12 +43,16 @@ zur Verfügung:
 - **📰 News** — RSS-Aggregator (konfigurierbar)
 - **☕ Briefing** — täglich generiertes Briefing (Wetter, GitHub, Krypto, …)
 - **✅ Aufgaben** — Aufgabenliste mit Bearbeiter (Agent + User)
-- **📂 Explorer** — Datei-Browser für deinen Austausch-Ordner
-- **💬 Chat** — Direkter Draht zum Agenten, mit:
-  - 🎤 Spracheingabe (Browser Web Speech API)
-  - 📁 Server-side Folder-Picker (oder SMB-Pfad)
-  - 📝 Eingebauter Monaco-Code-Editor
-  - ⏹ Stop-Button (`/stop`-Command)
+- **📂 Explorer** — Datei-Browser für deinen Austausch-Ordner: Dateien, ganze Ordner (Drag & Drop) und ZIP-/TAR-Archive hochladen (werden beim Import entpackt), Ordner als ZIP herunterladen
+- **💬 Chat** — Arbeiten mit Hermes wie in der Desktop-App:
+  - 🗂️ Seitenleiste mit deinen **Hermes-Sessions** (aus `~/.hermes/state.db`), nach Tagen gruppiert, mit Suche — fortsetzen, ✎ umbenennen, 🗑 löschen
+  - ⏹ Echter Stopp-Button (beendet den laufenden Hermes-Prozess, lokal und per SSH)
+  - ⚙️ Tool-Aufrufe und 💭 Gedankengang als aufklappbare Blöcke, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
+  - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
+  - 📎 Anhänge landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
+  - 🎤 Spracheingabe (Browser Web Speech API) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
+  - `/new` und `/stop` erledigt das Portal, alles andere geht unverändert an Hermes
+  - Optionaler **Yolo-Modus** in den Settings lässt Hermes Befehle ohne Rückfrage ausführen (das Portal hat keine Freigabe-Dialoge)
 - **⚡ Aktivität** — Live-Log aller Hermes-Aktionen
 - **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage-Stats, App-Config (mit SSH-Key-Wizard), Support
 
@@ -462,63 +466,80 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 ### Vollständige Routen-Liste
 
 <details>
-<summary><strong>76 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
+<summary><strong>95 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
 
 | Methode | Pfad |
 |---------|------|
 | GET | `/` |
 | GET | `/activity/` |
 | GET | `/api/activity/log` |
+| GET | `/api/agent-scripts` |
+| GET | `/api/agent-scripts/<key>/content` |
+| POST | `/api/agent-scripts/<key>/install` |
 | GET, POST | `/api/aufgaben` |
 | GET | `/api/briefing/config` |
 | POST | `/api/briefing/config` |
 | GET | `/api/briefing/info` |
 | GET | `/api/briefing/render` |
 | POST | `/api/briefing/run` |
-| POST | `/api/chat/delete/<int:chat_id>` |
-| GET | `/api/chat/download/<filename>` |
-| GET | `/api/chat/list` |
-| GET | `/api/chat/messages` |
-| POST | `/api/chat/new` |
+| GET | `/api/chat/jobs` |
+| GET | `/api/chat/jobs/<job_id>` |
+| POST | `/api/chat/jobs/<job_id>/stop` |
 | GET | `/api/chat/picker/browse` |
 | POST | `/api/chat/send` |
+| GET | `/api/chat/sessions` |
+| POST | `/api/chat/sessions/<session_id>/delete` |
+| GET | `/api/chat/sessions/<session_id>/messages` |
+| POST | `/api/chat/sessions/<session_id>/rename` |
 | GET | `/api/chat/shared/browse` |
-| GET | `/api/chat/shared/file/<path:filename>` |
+| POST | `/api/chat/shared/delete` |
 | POST | `/api/chat/shared/folder` |
 | POST | `/api/chat/shared/folder/exchange` |
-| POST | `/api/chat/shared/folder/upload` |
+| POST | `/api/chat/shared/mkdir` |
+| GET | `/api/chat/shared/raw` |
 | GET | `/api/chat/shared/read` |
+| POST | `/api/chat/shared/rename` |
+| GET | `/api/chat/shared/stat` |
+| POST | `/api/chat/shared/upload` |
 | POST | `/api/chat/shared/write` |
 | POST | `/api/chat/upload` |
 | GET | `/api/dashboard/status` |
+| GET | `/api/news` |
 | GET | `/api/pages` |
 | POST | `/api/quick-prompt` |
 | GET | `/api/references` |
-| GET, PUT | `/api/references/<path:url_key>` |
 | DELETE | `/api/references/<path:url_key>` |
+| GET, PUT | `/api/references/<path:url_key>` |
 | GET | `/api/refresh` |
 | GET | `/api/settings/app` |
 | POST | `/api/settings/app` |
+| POST | `/api/settings/app/discover` |
 | POST | `/api/settings/app/ssh/generate` |
+| POST | `/api/settings/app/ssh/import` |
+| POST | `/api/settings/app/ssh/reveal` |
 | GET | `/api/settings/app/ssh/status` |
 | POST | `/api/settings/app/test` |
 | GET | `/api/settings/memories` |
 | POST | `/api/settings/memories/<file_key>` |
 | DELETE, PUT | `/api/settings/memories/<file_key>/<int:entry_index>` |
 | GET, POST | `/api/settings/memory` |
+| DELETE | `/api/settings/skill-content` |
 | GET | `/api/settings/skill-content` |
 | POST | `/api/settings/skill-content` |
-| DELETE | `/api/settings/skill-content` |
 | GET | `/api/settings/skills` |
 | GET, POST | `/api/settings/tasks` |
 | DELETE, PUT | `/api/settings/tasks/<task_id>` |
 | POST | `/api/settings/tasks/<task_id>/run` |
 | GET | `/api/settings/usage` |
+| GET | `/api/settings/usage/range` |
 | GET | `/api/system-status` |
 | GET | `/api/uploads` |
 | DELETE | `/api/uploads/<filename>` |
+| GET | `/api/version/check` |
 | GET | `/api/wiki/export` |
 | POST | `/api/wiki/import` |
+| GET | `/aufgaben` |
+| GET | `/aufgaben/` |
 | GET | `/blog/` |
 | GET | `/blog/<path:filename>` |
 | GET | `/briefing/` |
@@ -532,11 +553,13 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/explorer/delete` |
 | POST | `/explorer/mkdir` |
 | POST | `/explorer/upload` |
+| GET | `/explorer/zip` |
 | GET | `/favicon.ico` |
 | GET, POST | `/new` |
+| GET | `/news` |
+| GET | `/news/` |
 | GET | `/search` |
 | GET | `/settings/` |
-| GET | `/static/<path:filename>` |
 | GET | `/static/uploads/<filename>` |
 | GET | `/tags` |
 | POST | `/upload/image` |

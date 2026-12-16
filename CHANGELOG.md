@@ -16,6 +16,75 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.1] — 2026-12-16
+
+💬 **Chat zeigt jetzt die echten Hermes-Sessions + Explorer importiert
+ganze Ordner und ZIP-Archive.**
+
+### Added
+- **🗂️ Explorer: Ordner-Import** — neuer Button „Ordner" sowie Drag &
+  Drop ganzer Ordner (inkl. Unterordner). Große Ordner werden in
+  Paketen hochgeladen, mit Fortschrittsanzeige.
+- **🗜️ Explorer: ZIP-/TAR-Import** — Archive (`.zip`, `.tar`,
+  `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`) werden auf Wunsch direkt
+  in einen gleichnamigen Ordner entpackt. Pfade außerhalb des Ziels,
+  Symlinks und `__MACOSX`-Müll werden ignoriert.
+- **⬇ Explorer: Ordner als ZIP herunterladen.**
+- **💬 Chat: Hermes-Sessions in der Seitenleiste** — wie in der
+  offiziellen Hermes-Desktop-App. Die Liste kommt direkt aus
+  `~/.hermes/state.db` (nur lesend), gruppiert nach Heute / Gestern /
+  Letzte 7 Tage, mit Suche. Komprimierte Sessions werden als ein
+  Verlauf angezeigt. Cron-, Subagent- und Tool-Sessions sind
+  standardmäßig ausgeblendet (Schalter „Alle Sessions").
+- **💬 Chat: Sessions fortsetzen, umbenennen, löschen** — Nachrichten
+  gehen per `hermes chat --resume` in die gewählte Session. Neue
+  Sessions erscheinen sofort in der Liste. „⌘ Resume" kopiert den
+  passenden Terminal-Befehl.
+- **⏹ Chat: Echter Stopp-Button** — bricht den laufenden Hermes-Prozess
+  wirklich ab (lokal und per SSH).
+- **⚙️ Chat: Tool-Aufrufe und Gedankengang** werden als aufklappbare
+  Blöcke angezeigt. Antworten werden als Markdown dargestellt (Code mit
+  Kopier-Button, Tabellen, Listen). Dateipfade in Antworten sind
+  anklickbar und öffnen die Datei im Editor.
+- **📝 Chat: Dateien bearbeiten** — Dateibaum mit neuer Datei, neuem
+  Ordner, Upload (auch Ordner), Umbenennen/Verschieben, Löschen,
+  Download und „Pfad in den Chat einfügen". Der Editor speichert mit
+  Strg/Cmd+S, erkennt Konflikte, lädt Dateien nach jeder Agent-Antwort
+  neu und zeigt Bilder, PDFs, Audio und Video als Vorschau.
+- **📎 Chat: Anhänge** landen jetzt im Austauschordner auf der VM
+  (`chat-uploads/<Datum>/`), damit Hermes sie auch im SSH-Modus lesen
+  kann.
+- **⚙️ Neue Einstellung „Yolo-Modus"** (`chat_yolo`) — erlaubt Hermes
+  im Chat Befehle ohne Rückfrage auszuführen. Standard: aus.
+
+### Changed
+- Die alten Portal-eigenen Chats (`data/chat.db`) werden nicht mehr
+  verwendet. Die Datei bleibt liegen und kann gelöscht werden.
+- Chat-Timeout jetzt bis 7200 Sekunden einstellbar.
+- Chat-Seitentitel nutzt den eingestellten Agent-Namen.
+
+### Removed
+- **Portal-eigener Task-Scheduler** — der Hintergrund-Thread, der
+  Aufgaben aus `data/tasks.json` als Shell-Befehle ausführen sollte,
+  wurde seit v0.5.0 nie gestartet. Geplante Aufgaben laufen
+  ausschließlich über Hermes-Cronjobs (`hermes cron`).
+
+### Fixed
+- **SSH-Modus:** Ein laufender Chat blockierte alle anderen
+  Dateizugriffe des Portals, bis die Antwort fertig war.
+- **Zeitplan-Berechnung:** Cron-Ausdrücke wurden falsch ausgewertet;
+  um 23 Uhr konnte die Berechnung abbrechen.
+- **Nutzungsstatistik:** Gleichzeitige Anfragen konnten `usage.json`
+  beschädigen. Statische Dateien und Polling zählen nicht mehr mit.
+- **Quick-Prompts:** Titel mit Backslash (z. B. Windows-Pfade) führten
+  zu einem Fehler.
+- **Wiki:** Titel mit Anführungszeichen erzeugten ungültiges YAML,
+  zusätzliche Frontmatter-Felder gingen beim Bearbeiten verloren.
+  Leere Slugs werden abgelehnt.
+- Doppelte Methoden, ungenutzte Imports und toter Code entfernt.
+
+---
+
 ## [1.4.0] — 2026-05-31
 
 📦 **HA-Add-on: Pre-built Image-Pull statt lokaler Build →

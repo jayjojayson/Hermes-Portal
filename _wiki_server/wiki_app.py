@@ -10,10 +10,8 @@ Pfade, Agent-Name, User-Name, RSS-Feeds und die Verbindung zum Hermes-Agent
 import os
 import re
 import mimetypes
-import shutil
 import threading
 import json as json_module
-import random
 import subprocess
 import urllib.request
 import urllib.error
@@ -29,7 +27,7 @@ from werkzeug.utils import secure_filename
 import markdown
 import yaml
 
-from config import get_config, reload_config, public_config_dict, DEFAULTS as CONFIG_DEFAULTS
+from config import get_config, public_config_dict, DEFAULTS as CONFIG_DEFAULTS
 from hermes_client import get_client, reset_client, HAS_PARAMIKO
 from __version__ import VERSION as PORTAL_VERSION
 import i18n as _i18n
@@ -80,7 +78,8 @@ def _compute_asset_version():
     try:
         import hashlib
         h = hashlib.sha1()
-        for rel in ("static/portal/style.css", "static/portal/site-header.js"):
+        for rel in ("static/portal/style.css", "static/portal/site-header.js",
+                    "static/portal/uploader.js"):
             p = Path(__file__).parent / rel
             if p.exists():
                 h.update(p.read_bytes())
@@ -430,60 +429,74 @@ def save_hermes_tasks(jobs):
         pass  # Fehler beim Schreiben – Hermes verwaltet seine Datei
 
 
-def _next_run_from_schedule(schedule):
-    """Vereinfachte next_run-Berechnung (nur Nächster-Minuten-Abstand)."""
-    import time
-    now = datetime.now()
-    if schedule == "@every_minute":
-        return now.isoformat()
-    if schedule.startswith("*/"):
-        try:
-            mins = int(schedule.split(" ")[0].replace("*/", ""))
-            next_min = ((now.minute // mins) + 1) * mins
-            if next_min >= 60:
-                next_dt = now.replace(hour=now.hour + 1, minute=0, second=0, microsecond=0)
-            else:
-                next_dt = now.replace(minute=next_min, second=0, microsecond=0)
-            return next_dt.isoformat()
-        except (ValueError, IndexError):
-            return now.isoformat()
-    # Cron-Format: "min hour dom mon dow"
+def _cron_field_values(field: str, lo: int, hi: int) -> set:
+    """Expandiert ein Cron-Feld (``*``, ``*/5``, ``1-5``, ``1,15``, ``10-50/10``)."""
+    values = set()
+    for part in field.split(","):
+        part = part.strip()
+        step = 1
+        if "/" in part:
+            part, step_s = part.split("/", 1)
+            step = max(1, int(step_s))
+        if part in ("*", ""):
+            start, end = lo, hi
+        elif "-" in part:
+            a, b = part.split("-", 1)
+            start, end = int(a), int(b)
+        else:
+            start = int(part)
+            end = hi if step > 1 else start
+        values.update(v for v in range(start, end + 1, step) if lo <= v <= hi)
+    return values
+
+
+def _next_run_from_schedule(schedule, now=None):
+    """Nächster Ausführungszeitpunkt für ``@every_minute``, ``*/N`` oder Cron (5 Felder).
+
+    Ersetzt die frühere Näherung, die um 23 Uhr (``hour + 1`` → 24) und bei
+    vielen Cron-Ausdrücken einen ungültigen Zeitpunkt erzeugte und dann auf
+    „sofort" zurückfiel – Jobs liefen dadurch alle 30 Sekunden.
+    """
+    now = (now or datetime.now()).replace(second=0, microsecond=0)
+    nxt = now + timedelta(minutes=1)
+    schedule = (schedule or "").strip()
     try:
+        if schedule in ("", "@every_minute"):
+            return nxt.isoformat()
+        aliases = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *",
+                   "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *",
+                   "@annually": "0 0 1 1 *"}
+        schedule = aliases.get(schedule, schedule)
         parts = schedule.split()
-        if len(parts) >= 5:
-            minute, hour = parts[0], parts[1]
-            next_h = now.hour
-            next_m = now.minute + 1
-            if minute != "*" and minute != "*/1":
-                try:
-                    next_m = int(minute)
-                except ValueError:
-                    next_m = 0
-            if next_m >= 60:
-                next_m = 0
-                next_h += 1
-            if hour != "*" and hour != "*/1":
-                try:
-                    target_h = int(hour)
-                    if next_h > target_h or (next_h == target_h and now.minute >= next_m if minute != "*" else False):
-                        next_h = target_h
-                        next_m = int(minute) if minute != "*" else 0
-                        if next_h <= now.hour and (next_h < now.hour or next_m <= now.minute):
-                            next_h += 24
-                    else:
-                        next_h = target_h
-                except ValueError:
-                    pass
-            try:
-                next_dt = now.replace(hour=next_h % 24, minute=next_m, second=0, microsecond=0)
-                if next_dt <= now and next_h < 24:
-                    next_dt = next_dt.replace(hour=next_h + 24 if next_h + 24 < 48 else next_h % 24 + 24)
-                return next_dt.isoformat()
-            except ValueError:
-                pass
-        return now.isoformat()
-    except Exception:
-        return now.isoformat()
+        if len(parts) == 1 and parts[0].startswith("*/"):
+            parts = [parts[0], "*", "*", "*", "*"]
+        if len(parts) < 5:
+            return nxt.isoformat()
+        minutes = _cron_field_values(parts[0], 0, 59)
+        hours = _cron_field_values(parts[1], 0, 23)
+        doms = _cron_field_values(parts[2], 1, 31)
+        months = _cron_field_values(parts[3], 1, 12)
+        dows = {d % 7 for d in _cron_field_values(parts[4], 0, 7)}
+        dom_any, dow_any = parts[2].strip() == "*", parts[4].strip() == "*"
+        cand = nxt
+        for _ in range(366 * 24 * 60):
+            if cand.month in months and cand.hour in hours and cand.minute in minutes:
+                dom_ok = cand.day in doms
+                dow_ok = ((cand.weekday() + 1) % 7) in dows   # Cron: 0 = Sonntag
+                if dom_any and dow_any:
+                    day_ok = True
+                elif dom_any:
+                    day_ok = dow_ok
+                elif dow_any:
+                    day_ok = dom_ok
+                else:
+                    day_ok = dom_ok or dow_ok
+                if day_ok:
+                    return cand.isoformat()
+            cand += timedelta(minutes=1)
+    except (ValueError, IndexError):
+        pass
+    return nxt.isoformat()
 
 
 # ---- Settings-Daten: Usage ----
@@ -505,98 +518,69 @@ def save_usage(data):
 
 # ---- Request-Tracking ----
 
+_USAGE_LOCK = threading.Lock()
+
+
 @app.before_request
 def track_request():
-    """Zählt Requests für Usage-Statistik."""
+    """Zählt Seiten-/API-Requests für die Usage-Statistik.
+
+    Statische Assets und das Polling des Chats werden nicht gezählt, und
+    Lesen + Schreiben der Datei passieren unter einem Lock – vorher konnten
+    parallele Requests die ``usage.json`` gegenseitig überschreiben.
+    """
+    path = request.path or ""
+    if path.startswith(("/static/", "/favicon", "/api/chat/jobs")) or path.endswith("/messages"):
+        return
     try:
-        usage = load_usage()
-        today = datetime.now().strftime("%Y-%m-%d")
-        if usage.get("date") != today:
-            # Reset bei neuem Tag
-            usage = {"date": today, "total_requests": 0, "hourly": {}}
-        usage["total_requests"] = usage.get("total_requests", 0) + 1
-        hour_key = datetime.now().strftime("%H:00")
-        usage["hourly"][hour_key] = usage["hourly"].get(hour_key, 0) + 1
-        usage["date"] = today
-        save_usage(usage)
+        with _USAGE_LOCK:
+            _track_request_locked()
     except Exception:
         pass  # Nicht kritisch – Tracking darf nicht crashen
 
 
-# --------------------------------------------------------------------
-# Background-Task-Scheduler
-# --------------------------------------------------------------------
-_scheduler_running = False
-
-
-def _scheduler_loop():
-    """Hintergrund-Thread: Prüft alle 30s ob Tasks ausgeführt werden müssen."""
-    global _scheduler_running
-    while _scheduler_running:
-        try:
-            # Lade Wiki-Tasks
-            data = load_wiki_tasks()
-            jobs = data.get("jobs", [])
-            now = datetime.now()
-            changed = False
-
-            for job in jobs:
-                if not job.get("enabled", False):
-                    continue
-                next_str = job.get("next_run")
-                if not next_str:
-                    continue
-                try:
-                    next_dt = datetime.fromisoformat(next_str)
-                except (ValueError, TypeError):
-                    continue
-
-                if now >= next_dt:
-                    # Task ausführen
-                    cmd = job.get("command", "")
-                    if cmd:
-                        try:
-                            result = subprocess.run(
-                                cmd, shell=True, capture_output=True, text=True, timeout=300
-                            )
-                            job["last_exit_code"] = result.returncode
-                            job["last_output"] = (result.stdout + result.stderr)[:500]
-                        except subprocess.TimeoutExpired:
-                            job["last_exit_code"] = -1
-                            job["last_output"] = "Timeout (300s)"
-                        except Exception as e:
-                            job["last_exit_code"] = -1
-                            job["last_output"] = str(e)[:200]
-                    else:
-                        job["last_exit_code"] = 0
-                        job["last_output"] = ""
-
-                    job["last_run"] = now.isoformat()
-                    schedule = job.get("schedule", "@every_minute")
-                    job["next_run"] = _next_run_from_schedule(schedule)
-                    changed = True
-
-            if changed:
-                save_wiki_tasks(data)
-
-        except Exception:
-            pass  # Scheduler darf nicht crashen
-
-        try:
-            threading.Event().wait(30)
-        except KeyboardInterrupt:
-            break
-
-
-def start_scheduler():
-    """Startet den Background-Scheduler-Thread."""
-    global _scheduler_running
-    _scheduler_running = True
-    t = threading.Thread(target=_scheduler_loop, daemon=True, name="wiki-scheduler")
-    t.start()
+def _track_request_locked():
+    usage = load_usage()
+    today = datetime.now().strftime("%Y-%m-%d")
+    if usage.get("date") != today:
+        # Reset bei neuem Tag
+        usage = {"date": today, "total_requests": 0, "hourly": {}}
+    usage["total_requests"] = usage.get("total_requests", 0) + 1
+    hour_key = datetime.now().strftime("%H:00")
+    usage.setdefault("hourly", {})
+    usage["hourly"][hour_key] = usage["hourly"].get(hour_key, 0) + 1
+    usage["date"] = today
+    save_usage(usage)
 
 
 # --------------------------------------------------------------------
+
+
+def _build_frontmatter(meta: dict, section: str) -> str:
+    """Erzeugt gültigen YAML-Frontmatter für eine Wiki-Seite.
+
+    Früher wurde der Header per f-String gebaut – ein Titel mit
+    Anführungszeichen (z.B. ``Der "beste" Weg``) erzeugte kaputtes YAML,
+    und beim Bearbeiten gingen eigene Felder (``sources``, ``aliases`` …)
+    verloren. Jetzt bleiben alle vorhandenen Schlüssel erhalten.
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    tags = meta.get("tags") or []
+    if not isinstance(tags, list):
+        tags = [str(tags)]
+    ordered = {
+        "title": str(meta.get("title") or ""),
+        "created": meta.get("created") or today,
+        "updated": meta.get("updated") or today,
+        "type": section,
+        "tags": [str(t) for t in tags],
+        "sources": meta.get("sources") or [],
+    }
+    for k, v in meta.items():
+        if k not in ordered:
+            ordered[k] = v
+    body = yaml.safe_dump(ordered, allow_unicode=True, sort_keys=False, default_flow_style=None)
+    return f"---\n{body}---\n"
 
 
 def parse_frontmatter(text):
@@ -916,21 +900,12 @@ def edit_page(section, page_id):
         tag_list = [t.strip() for t in tags_input.split(",") if t.strip()] if tags_input else meta.get("tags", [])
         meta["tags"] = tag_list
 
-        tag_yaml = ", ".join([f'"{t}"' for t in tag_list]) if tag_list else ""
-        frontmatter = f"""---
-title: "{meta.get('title', '')}"
-created: {meta.get('created', datetime.now().strftime('%Y-%m-%d'))}
-updated: {meta.get('updated', '')}
-type: {section}
-tags: [{tag_yaml}]
-sources: []
----
-"""
+        frontmatter = _build_frontmatter(meta, section)
         if not client.write_text(str(md_file), frontmatter + "\n" + new_content):
             flash("Schreiben fehlgeschlagen.", "error")
             return redirect(url_for("show_page", page_id=page_id, section=section))
 
-        flash(f"✓ Seite '{new_title}' erfolgreich gespeichert!", "success")
+        flash(f"✓ Seite '{meta.get('title') or page_id}' erfolgreich gespeichert!", "success")
         return redirect(url_for("show_page", page_id=page_id, section=section))
 
     # GET request - render edit form
@@ -974,9 +949,12 @@ def new_page():
             return _render_new(section)
 
         slug = re.sub(r'[^\w\säöüÄÖÜß-]', '', title.lower()).strip()
-        slug = re.sub(r'[\s]+', '-', slug)
+        slug = re.sub(r'[\s]+', '-', slug).strip("-")
         if len(slug) > 80:
             slug = slug[:80]
+        if not slug:
+            flash("Der Titel muss mindestens einen Buchstaben oder eine Zahl enthalten.", "error")
+            return _render_new(section)
 
         client = get_client()
         # section kann sein: "entity", "concept", oder ein Extra-Kategorie-
@@ -995,17 +973,8 @@ def new_page():
 
         today = datetime.now().strftime("%Y-%m-%d")
         tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
-        tag_yaml = ", ".join([f'"{t}"' for t in tag_list])
-
-        frontmatter = f"""---
-title: "{title}"
-created: {today}
-updated: {today}
-type: {section}
-tags: [{tag_yaml}]
-sources: []
----
-"""
+        frontmatter = _build_frontmatter(
+            {"title": title, "created": today, "updated": today, "tags": tag_list}, section)
         if not client.write_text(str(md_file), frontmatter + "\n" + content):
             flash("Schreiben fehlgeschlagen.", "error")
             return _render_new(section)
@@ -1149,17 +1118,9 @@ def api_wiki_import():
             tag_list = meta.get("tags") or []
             if not isinstance(tag_list, list):
                 tag_list = []
-            tag_yaml = ", ".join(f'"{t}"' for t in tag_list)
-            frontmatter = (
-                f'---\n'
-                f'title: "{meta.get("title", slug)}"\n'
-                f'created: {meta.get("created")}\n'
-                f'updated: {meta.get("updated")}\n'
-                f'type: {section}\n'
-                f'tags: [{tag_yaml}]\n'
-                f'sources: {meta.get("sources", []) or "[]"}\n'
-                f'---\n'
-            )
+            meta["tags"] = tag_list
+            meta.setdefault("title", slug)
+            frontmatter = _build_frontmatter(meta, section)
             if not client.write_text(target, frontmatter + "\n" + content):
                 errors.append({"name": name, "reason": "Schreiben fehlgeschlagen"})
                 continue
@@ -2718,7 +2679,9 @@ def api_quick_prompt():
     # Einfügen direkt nach "## Offene Aufgaben"
     pattern = re.compile(r"(##\s+Offene Aufgaben\s*\n)", re.IGNORECASE)
     if pattern.search(text):
-        text = pattern.sub(r"\1" + block, text, count=1)
+        # Lambda statt Ersetzungs-String: Backslashes im Titel (z.B. „C:\temp")
+        # würden sonst als Regex-Escape interpretiert und den Request crashen.
+        text = pattern.sub(lambda m: m.group(1) + block, text, count=1)
     else:
         # Sektion fehlt – am Anfang einfügen
         text = "## Offene Aufgaben\n" + block + "\n" + text
@@ -2991,6 +2954,214 @@ PREVIEWABLE_TEXT = {
 }
 PREVIEWABLE_IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 
+# --------------------------------------------------------------------
+# Upload-Helfer (Explorer + Chat): mehrere Dateien, ganze Ordner, Archive
+# --------------------------------------------------------------------
+
+_ARCHIVE_SUFFIXES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
+_MAX_EXTRACT_FILES = 20000
+_MAX_EXTRACT_BYTES = 4 * 1024 * 1024 * 1024   # 4 GB entpackt (Schutz vor ZIP-Bomben)
+_UNSAFE_NAME_CHARS = re.compile(r'[\x00-\x1f<>:"|?*]')
+
+
+def _safe_segment(seg: str) -> str:
+    """Ein Pfadsegment so säubern, dass Umlaute/Leerzeichen erhalten bleiben.
+
+    Anders als ``secure_filename`` (macht aus „Mein Ordner/Übersicht.md"
+    ein „Mein_Ordner/Ubersicht.md") werden nur wirklich problematische
+    Zeichen ersetzt.
+    """
+    seg = _UNSAFE_NAME_CHARS.sub("_", (seg or "").strip()).strip(" .")
+    if seg in ("", ".", ".."):
+        return ""
+    while len(seg.encode("utf-8")) > 240:
+        seg = seg[:-1]
+    return seg
+
+
+def _safe_relparts(rel: str) -> list:
+    """Relativen Pfad in sichere Segmente zerlegen (ohne ``..``/absolute Pfade)."""
+    parts = []
+    for seg in (rel or "").replace("\\", "/").split("/"):
+        if seg in ("", ".", ".."):
+            continue
+        clean = _safe_segment(seg)
+        if clean:
+            parts.append(clean)
+    return parts
+
+
+def _unique_path(client, path: str) -> str:
+    """``datei.txt`` → ``datei (1).txt`` usw., falls ``path`` schon existiert."""
+    if not client.exists(path):
+        return path
+    parent, name = path.rsplit("/", 1)
+    lower = name.lower()
+    suffix = next((s for s in (".tar.gz", ".tar.bz2", ".tar.xz") if lower.endswith(s)), None)
+    if suffix is None and "." in name.lstrip("."):
+        suffix = "." + name.rsplit(".", 1)[1]
+    stem = name[: len(name) - len(suffix)] if suffix else name
+    i = 1
+    while True:
+        candidate = f"{parent}/{stem} ({i}){suffix or ''}"
+        if not client.exists(candidate):
+            return candidate
+        i += 1
+
+
+def _archive_suffix(name: str) -> Optional[str]:
+    lower = name.lower()
+    return next((s for s in _ARCHIVE_SUFFIXES if lower.endswith(s)), None)
+
+
+def _extract_archive(client, stream, dest_dir: str, archive_name: str) -> dict:
+    """Packt ein ZIP/TAR-Archiv nach ``dest_dir/<Archivname>/`` aus (via hermes_client).
+
+    Schutz: kein Path-Traversal, keine Symlinks, Limits für Anzahl und
+    entpackte Gesamtgröße. Liefert ``{"folder", "files", "errors"}``.
+    """
+    import zipfile
+    import tarfile
+
+    suffix = _archive_suffix(archive_name) or ""
+    stem = archive_name[: len(archive_name) - len(suffix)] or "archiv"
+    folder = _unique_path(client, f"{dest_dir.rstrip('/')}/{_safe_segment(stem) or 'archiv'}")
+    written, total, errors = 0, 0, []
+
+    # Upload in eine echte Temp-Datei kopieren: werkzeugs SpooledTemporaryFile
+    # ist unter Python < 3.11 für zipfile nicht „seekable" genug.
+    import shutil
+    import tempfile
+    tmp = tempfile.TemporaryFile()
+    stream.seek(0)
+    shutil.copyfileobj(stream, tmp, 1024 * 1024)
+    tmp.seek(0)
+    stream = tmp
+
+    def _members():
+        stream.seek(0)
+        if suffix == ".zip":
+            zf = zipfile.ZipFile(stream)
+            for info in zf.infolist():
+                mode = (info.external_attr >> 16) & 0o170000
+                if mode == 0o120000:      # Symlink
+                    continue
+                if info.is_dir():
+                    yield info.filename, None, 0
+                else:
+                    yield info.filename, (lambda i=info: zf.read(i)), info.file_size
+        else:
+            tf = tarfile.open(fileobj=stream, mode="r:*")
+            for m in tf:
+                if m.isdir():
+                    yield m.name, None, 0
+                elif m.isfile():
+                    yield m.name, (lambda mm=m: tf.extractfile(mm).read()), m.size
+
+    try:
+        if not client.mkdir(folder):
+            return {"folder": folder, "files": 0, "errors": ["Zielordner konnte nicht angelegt werden"]}
+        for name, reader, size in _members():
+            parts = _safe_relparts(name)
+            if not parts:
+                continue
+            if parts[0] == "__MACOSX" or parts[-1] == ".DS_Store":
+                continue
+            target = f"{folder}/{'/'.join(parts)}"
+            if reader is None:
+                client.mkdir(target)
+                continue
+            if written >= _MAX_EXTRACT_FILES:
+                errors.append(f"Abgebrochen: mehr als {_MAX_EXTRACT_FILES} Dateien")
+                break
+            total += size
+            if total > _MAX_EXTRACT_BYTES:
+                errors.append("Abgebrochen: Archiv ist entpackt größer als 4 GB")
+                break
+            if client.write_bytes(target, reader()):
+                written += 1
+            else:
+                errors.append(f"Konnte {'/'.join(parts)} nicht schreiben")
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, RuntimeError) as ex:
+        errors.append(f"Archiv '{archive_name}' ist beschädigt oder kein gültiges Archiv: {ex}")
+    finally:
+        tmp.close()
+    if not written and errors:
+        # Frisch angelegten, leeren Zielordner wieder entfernen
+        client.rmtree(folder)
+    return {"folder": folder, "files": written, "errors": errors}
+
+
+def _parse_top_map() -> dict:
+    """``top_map``-Formfeld (JSON) einlesen und säubern."""
+    try:
+        raw = json_module.loads(request.form.get("top_map") or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): _safe_segment(str(v)) for k, v in raw.items() if _safe_segment(str(v))}
+
+
+def _store_uploads(target_dir: str, files, relpaths=None, *, extract: bool = False,
+                   top_map: Optional[dict] = None) -> dict:
+    """Speichert hochgeladene Dateien unter ``target_dir`` (lokal oder via SSH).
+
+    * ``relpaths[i]`` – relativer Pfad der i-ten Datei (Ordner-Upload via
+      ``webkitdirectory`` oder Drag & Drop). Fehlt er, landet die Datei
+      direkt in ``target_dir``.
+    * ``extract`` – ZIP-/TAR-Archive werden in einen gleichnamigen Ordner
+      ausgepackt statt als Archiv gespeichert.
+    * ``top_map`` – Zuordnung Original-Top-Ordner → tatsächlicher Name.
+      Wird ein Ordner in mehreren Requests hochgeladen, sorgt das dafür,
+      dass alle Teile im selben (ggf. umbenannten) Ordner landen.
+    """
+    client = get_client()
+    relpaths = relpaths or []
+    top_map = dict(top_map or {})
+    saved, extracted, paths, errors, folders = 0, 0, [], [], []
+    target_dir = target_dir.rstrip("/") or "/"
+
+    for i, f in enumerate(files):
+        if not f or not f.filename:
+            continue
+        rel = relpaths[i] if i < len(relpaths) and relpaths[i] else f.filename
+        parts = _safe_relparts(rel)
+        if not parts:
+            errors.append(f"Ungültiger Dateiname: {rel}")
+            continue
+        if len(parts) > 1:
+            top = parts[0]
+            if top not in top_map:
+                top_map[top] = _unique_path(client, f"{target_dir}/{top}").rsplit("/", 1)[-1]
+                folders.append(top_map[top])
+            parts = [top_map[top]] + parts[1:]
+            dest = f"{target_dir}/{'/'.join(parts)}"
+        else:
+            dest = None
+        name = parts[-1]
+
+        if extract and _archive_suffix(name):
+            parent = dest.rsplit("/", 1)[0] if dest else target_dir
+            res = _extract_archive(client, f.stream, parent, name)
+            extracted += res["files"]
+            errors.extend(res["errors"])
+            if res["files"]:
+                folders.append(res["folder"].rsplit("/", 1)[-1])
+            continue
+
+        if dest is None:
+            dest = _unique_path(client, f"{target_dir}/{name}")
+        if client.write_bytes(dest, f.read()):
+            saved += 1
+            paths.append(dest)
+        else:
+            errors.append(f"Fehler beim Speichern von {name}")
+
+    return {"ok": not errors, "saved": saved, "extracted": extracted, "paths": paths,
+            "folders": folders, "errors": errors, "top_map": top_map}
+
+
 
 def _safe_resolve(subpath: str) -> str:
     """Liefert einen absoluten Pfad innerhalb SHARED_ROOT oder bricht mit 403 ab.
@@ -3146,55 +3317,73 @@ def explorer_browse(subpath=""):
 
 @app.route("/explorer/upload", methods=["POST"])
 def explorer_upload():
-    """Multipart-Upload: Felder 'target' (subpath) und 'files' (multiple). Via hermes_client."""
+    """Multipart-Upload in den aktuellen Ordner (via hermes_client).
+
+    Felder: ``target`` (Subpfad), ``files`` (mehrfach), optional
+    ``relpaths`` (gleiche Reihenfolge wie ``files``, für Ordner-Uploads),
+    ``extract=1`` (ZIP/TAR auspacken) und ``top_map`` (JSON, für Ordner-
+    Uploads, die auf mehrere Requests verteilt werden).
+    """
     client = get_client()
+    is_fetch = request.headers.get("X-Requested-With") == "fetch"
     target_sub = request.form.get("target", "")
     target_dir = _safe_resolve(target_sub)
+    back = url_for("explorer_browse", subpath=target_sub) if target_sub else url_for("explorer_root")
     if not client.is_dir(target_dir):
+        if is_fetch:
+            return jsonify({"ok": False, "error": "Upload-Ziel ist kein Verzeichnis."}), 400
         flash("Upload-Ziel ist kein Verzeichnis.", "error")
         return redirect(url_for("explorer_root"))
 
     files = request.files.getlist("files")
     if not files:
+        if is_fetch:
+            return jsonify({"ok": False, "error": "Keine Datei ausgewählt."}), 400
         flash("Keine Datei ausgewählt.", "error")
-        return redirect(url_for("explorer_browse", subpath=target_sub))
+        return redirect(back)
 
-    saved = 0
-    for f in files:
-        if not f or not f.filename:
-            continue
-        name = secure_filename(f.filename)
-        if not name:
-            continue
+    result = _store_uploads(target_dir, files, request.form.getlist("relpaths"),
+                            extract=request.form.get("extract") == "1", top_map=_parse_top_map())
+    if is_fetch:
+        return jsonify(result), (200 if (result["saved"] or result["extracted"] or not result["errors"]) else 500)
 
-        # Kollision auflösen: "file.txt" → "file (1).txt" → "file (2).txt" …
-        dest = f"{target_dir}/{name}"
-        if client.exists(dest):
-            if "." in name:
-                stem, suffix = name.rsplit(".", 1)
-                suffix = "." + suffix
-            else:
-                stem, suffix = name, ""
-            i = 1
-            while True:
-                candidate = f"{target_dir}/{stem} ({i}){suffix}"
-                if not client.exists(candidate):
-                    dest = candidate
-                    break
-                i += 1
+    for err in result["errors"][:5]:
+        flash(err, "error")
+    if result["saved"]:
+        flash(f"✓ {result['saved']} Datei(en) hochgeladen.", "success")
+    if result["extracted"]:
+        flash(f"✓ {result['extracted']} Datei(en) aus Archiv entpackt.", "success")
+    return redirect(back)
 
-        data = f.read()
-        if client.write_bytes(dest, data):
-            saved += 1
-        else:
-            flash(f"Fehler beim Speichern von {name}", "error")
 
-    if saved:
-        flash(f"✓ {saved} Datei(en) hochgeladen.", "success")
-
-    if request.headers.get("X-Requested-With") == "fetch":
-        return jsonify({"ok": True, "saved": saved})
-    return redirect(url_for("explorer_browse", subpath=target_sub) if target_sub else url_for("explorer_root"))
+@app.route("/explorer/zip")
+def explorer_zip():
+    """Lädt einen Ordner als ZIP herunter (funktioniert lokal und per SSH)."""
+    import zipfile
+    import tempfile
+    client = get_client()
+    target = _safe_resolve(request.args.get("path", ""))
+    st = client.stat(target)
+    if st is None or not st.is_dir:
+        abort(404)
+    tmp = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
+    total = 0
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+        for dirpath, dirs, files in client.walk(target):
+            reldir = str(dirpath)[len(target):].strip("/")
+            if reldir and not dirs and not files:
+                zf.writestr(reldir + "/", b"")
+            for fn in files:
+                data = client.read_bytes(f"{str(dirpath).rstrip('/')}/{fn}")
+                if data is None:
+                    continue
+                total += len(data)
+                if total > 2 * 1024 * 1024 * 1024:
+                    abort(413)
+                zf.writestr(f"{reldir}/{fn}".lstrip("/"), data)
+    tmp.seek(0)
+    name = (target.rstrip("/").rsplit("/", 1)[-1] or "ordner") + ".zip"
+    return send_file(tmp, mimetype="application/zip", as_attachment=True, download_name=name)
 
 
 @app.route("/explorer/delete", methods=["POST"])
@@ -3377,48 +3566,17 @@ def api_references_delete(url_key):
 
 
 # ======================================================================
-# Chat Routes (User ↔ Hermes-Agent)
+# Chat (User ↔ Hermes-Agent) – arbeitet direkt auf den Hermes-Sessions
 # ======================================================================
+# Seit v1.4.1 zeigt der Chat die echten Sessions aus Hermes' ``state.db``
+# (wie ``hermes sessions list`` bzw. die Hermes-Desktop-App) statt einer
+# eigenen Portal-Datenbank. Logik: siehe :mod:`hermes_chat`.
 
-import sqlite3 as _sqlite3
+import hermes_chat as _hchat
 
-def _chat_db():
-    """Init chat-DB und return Conn."""
-    db_path = app.config['CHAT_DB']
-    conn = _sqlite3.connect(db_path)
-    conn.row_factory = _sqlite3.Row
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS chats (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT DEFAULT 'Neuer Chat',
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            chat_id INTEGER NOT NULL,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
-        )
-    """)
-    conn.commit()
-    return conn
-
-CHAT_DB = str(DATA_DIR / 'chat.db')
-SHARED_UPLOAD_ROOT = str(DATA_DIR / 'uploads')
-# SHARED_FOLDER ist in _refresh_paths() definiert.
-os.makedirs(SHARED_UPLOAD_ROOT, exist_ok=True)
-os.makedirs(os.path.dirname(CHAT_DB), exist_ok=True)
-app.config['CHAT_DB'] = CHAT_DB
-
-# Init DB on startup
-with _chat_db():
-    pass  # tables created by side-effect
+# Anhänge aus dem Chat landen im Austausch-Ordner auf dem Agent-Host, damit
+# Hermes sie auch im SSH-Mode direkt lesen kann.
+CHAT_UPLOAD_SUBDIR = "chat-uploads"
 
 
 @app.route("/chat/")
@@ -3427,223 +3585,107 @@ def chat_page():
     return render_template("chat.html")
 
 
-@app.route("/api/chat/new", methods=["POST"])
-def api_chat_new():
-    """Neuen Chat anlegen."""
-    conn = _chat_db()
-    cur = conn.cursor()
-    cur.execute("INSERT INTO chats (title) VALUES ('Neuer Chat')")
-    conn.commit()
-    chat_id = cur.lastrowid
-    conn.close()
-    return jsonify({"chat_id": chat_id, "title": "Neuer Chat"})
+@app.route("/api/chat/sessions")
+def api_chat_sessions():
+    """Hermes-Sessions für die Seitenleiste (neueste zuerst)."""
+    show_all = request.args.get("all") == "1"
+    limit = max(10, min(request.args.get("limit", 150, type=int), 1000))
+    data = _hchat.list_sessions(limit=limit, show_all=show_all)
+    if data.get("error"):
+        return jsonify({"error": data["error"], "code": data.get("code"), "sessions": [],
+                        "running": _hchat.running_jobs()}), 502
+    data["running"] = _hchat.running_jobs()
+    return jsonify(data)
 
 
-@app.route("/api/chat/list")
-def api_chat_list():
-    """Chat-Liste (letzten zuerst)."""
-    conn = _chat_db()
-    cur = conn.cursor()
-    rows = cur.execute("""
-        SELECT c.id, c.title, c.updated,
-               (SELECT m.content FROM messages m WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) as preview
-        FROM chats c ORDER BY c.updated DESC
-    """).fetchall()
-    conn.close()
-    result = []
-    for r in rows:
-        result.append({
-            "id": r["id"],
-            "title": r["title"],
-            "updated": r["updated"],
-            "preview": r["preview"][:80] if r["preview"] else ""
-        })
-    return jsonify(result)
+@app.route("/api/chat/sessions/<session_id>/messages")
+def api_chat_session_messages(session_id):
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    limit = max(20, min(request.args.get("limit", 400, type=int), 3000))
+    data = _hchat.get_messages(session_id, limit=limit)
+    if data.get("error"):
+        return jsonify(data), 502
+    job = _hchat.running_job_for(session_id)
+    data["running_job"] = job.to_dict() if job else None
+    return jsonify(data)
 
 
-@app.route("/api/chat/delete/<int:chat_id>", methods=["POST"])
-def api_chat_delete(chat_id):
-    """Chat löschen."""
-    conn = _chat_db()
-    cur = conn.cursor()
-    cur.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
-    cur.execute("DELETE FROM chats WHERE id = ?", (chat_id,))
-    conn.commit()
-    conn.close()
-    return jsonify({"status": "ok", "message": "Chat gelöscht"})
-
-
-@app.route("/api/chat/rename", methods=["POST"])
-def api_chat_rename():
-    """Benennt eine Chat-Session manuell um. Body: ``{chat_id, title}``.
-
-    Der Auto-Titel (erster Satz der ersten Nachricht) greift nur, solange
-    der Titel noch ``"Neuer Chat"`` heißt — sobald hier umbenannt wurde,
-    bleibt der manuelle Name stabil.
-    """
-    data = request.get_json(silent=True) or {}
-    try:
-        chat_id = int(data.get("chat_id"))
-    except (TypeError, ValueError):
-        return jsonify({"error": "chat_id fehlt oder ungültig"}), 400
-    title = (data.get("title") or "").strip()[:120]
+@app.route("/api/chat/sessions/<session_id>/rename", methods=["POST"])
+def api_chat_session_rename(session_id):
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    title = ((request.get_json(silent=True) or {}).get("title") or "").strip()[:100]
     if not title:
         return jsonify({"error": "Titel darf nicht leer sein"}), 400
-    conn = _chat_db()
-    cur = conn.cursor()
-    cur.execute("UPDATE chats SET title = ? WHERE id = ?", (title, chat_id))
-    conn.commit()
-    changed = cur.rowcount
-    conn.close()
-    if not changed:
-        return jsonify({"error": "Session nicht gefunden"}), 404
+    res = _hchat.rename_session(session_id, title)
+    if not res.get("ok"):
+        return jsonify({"error": res.get("error")}), 400
     return jsonify({"status": "ok", "title": title})
 
 
-@app.route("/api/chat/messages")
-def api_chat_messages():
-    """Nachrichten eines Chats laden."""
-    chat_id = request.args.get("chat_id", type=int)
-    if not chat_id:
-        return jsonify({"error": "chat_id fehlt"}), 400
-    conn = _chat_db()
-    cur = conn.cursor()
-    rows = cur.execute(
-        "SELECT role, content, created FROM messages WHERE chat_id=? ORDER BY id",
-        (chat_id,)
-    ).fetchall()
-    conn.close()
-    return jsonify([{"role": r["role"], "content": r["content"], "created": r["created"]} for r in rows])
+@app.route("/api/chat/sessions/<session_id>/delete", methods=["POST"])
+def api_chat_session_delete(session_id):
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    if _hchat.running_job_for(session_id):
+        return jsonify({"error": "In dieser Session läuft gerade eine Antwort."}), 409
+    res = _hchat.delete_session(session_id)
+    if not res.get("ok"):
+        return jsonify({"error": res.get("error")}), 400
+    return jsonify({"status": "ok"})
 
 
 @app.route("/api/chat/send", methods=["POST"])
 def api_chat_send():
-    """Nachricht senden → Agent antwortet."""
-    data = request.get_json(silent=True) or {}
-    chat_id = data.get("chat_id")
-    message = data.get("message", "").strip()
-    if not chat_id or not message:
-        return jsonify({"error": "chat_id und message erforderlich"}), 400
+    """Startet eine Hermes-Antwort im Hintergrund. Body: ``{session_id?, message}``.
 
-    conn = _chat_db()
-    cur = conn.cursor()
-
-    # Speichere User-Nachricht
-    cur.execute("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)", (chat_id, message))
-    conn.commit()
-
-    # Update chat timestamp
-    cur.execute("UPDATE chats SET updated = CURRENT_TIMESTAMP WHERE id = ?", (chat_id,))
-    conn.commit()
-
-    # Update title from first user message
-    cur.execute("SELECT COUNT(*) as cnt FROM messages WHERE chat_id = ? AND role = 'user'", (chat_id,))
-    user_count = cur.fetchone()["cnt"]
-    if user_count <= 1:
-        title = message[:40] + ("..." if len(message) > 40 else "")
-        cur.execute("UPDATE chats SET title = ? WHERE id = ?", (title, chat_id))
-        conn.commit()
-
-    # === Agent antwortet ===
-    # Echte LLM-Antwort über Hermes CLI mit Chat-Historie als Kontext
-    bot_answer = _call_hermes_llm(chat_id, message, cur)
-
-    cur.execute("INSERT INTO messages (chat_id, role, content) VALUES (?, 'bot', ?)", (chat_id, bot_answer))
-    conn.commit()
-    conn.close()
-
-    return jsonify({"reply": bot_answer, "chat_id": chat_id})
-
-
-def _call_hermes_llm(chat_id, user_message, cursor):
-    """Sendet Nachricht an Hermes-LLM und gibt die Antwort zurück.
-
-    Nutzt den aktuellen Chat-Verlauf als Kontext für die konfigurierbare Agent-Persona.
-    Funktioniert sowohl im local- als auch im ssh-Mode (geht über :mod:`hermes_client`).
+    Ohne ``session_id`` legt Hermes eine neue Session an. Die Antwort enthält
+    eine ``job_id``, deren Status über ``/api/chat/jobs/<id>`` abgefragt wird.
     """
-    # Chat-Verlauf laden (letzte 20 Nachrichten als Kontext)
-    cursor.execute(
-        "SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 20",
-        (chat_id,)
-    )
-    history = cursor.fetchall()
-    history.reverse()  # chronologisch
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "").strip()
+    session_id = (data.get("session_id") or "").strip() or None
+    if not message:
+        return jsonify({"error": "Nachricht fehlt"}), 400
+    if session_id and not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    if session_id and _hchat.running_job_for(session_id):
+        return jsonify({"error": "In dieser Session läuft bereits eine Antwort."}), 409
+    cwd = _chat_shared_root()
+    if not get_client().is_dir(cwd):
+        cwd = None
+    job = _hchat.start_job(message, session_id, cwd)
+    return jsonify(job.to_dict())
 
-    agent = cfg.agent_name or "Hermes"
-    user  = cfg.user_name  or "User"
-    persona = cfg.agent_persona.strip() or (
-        f"Du bist {agent}, ein freundlicher, hilfsbereiter Assistent. "
-        "Antworte locker auf Deutsch, gib konkrete Hinweise."
-    )
 
-    context_parts = [persona]
-    for msg in history:
-        role = msg["role"] if isinstance(msg, dict) else msg[0]
-        content = msg["content"] if isinstance(msg, dict) else msg[1]
-        prefix = f"{user}:" if role == "user" else f"{agent}:"
-        context_parts.append(f"{prefix} {content}")
-    context_parts.append(f"{user}: {user_message}")
+@app.route("/api/chat/jobs")
+def api_chat_jobs():
+    return jsonify({"running": _hchat.running_jobs()})
 
-    full_prompt = "\n".join(context_parts)
 
-    client = get_client()
-    # Direkter hermes-Aufruf (bevorzugt). Falls fehlend, fällt der User-Output verständlich aus.
-    # Timeout aus Settings (Default 300s = 5 min) — LLM-Antworten mit Reasoning
-    # oder über SSH können länger als die alten hardcodierten 120s dauern.
-    chat_timeout = cfg.chat_timeout_sec
-    result = client.hermes(["-z", full_prompt], timeout=chat_timeout)
-    if result.ok and result.stdout.strip():
-        return result.stdout.strip()
-    err = (result.stderr or result.stdout or "keine Ausgabe").strip()[:400]
+@app.route("/api/chat/jobs/<job_id>")
+def api_chat_job(job_id):
+    job = _hchat.get_job(job_id)
+    if not job:
+        return jsonify({"error": "Job nicht gefunden"}), 404
+    return jsonify(job.to_dict())
 
-    # Häufigster Fall: hermes-Binary nicht im PATH (= Portal läuft auf einem
-    # Host, auf dem Hermes nicht installiert ist). Beim local-Mode passiert das
-    # IMMER, wenn der Mac das Portal direkt ausführt. → klarer Hinweis statt
-    # kryptischer FileNotFoundError.
-    is_missing_binary = (
-        result.returncode == 127
-        or "No such file or directory" in err
-        or "Befehl nicht gefunden" in err
-        or "command not found" in err.lower()
-    )
-    if is_missing_binary:
-        if client.mode == "local":
-            return (
-                f"⚠️ Das Portal läuft im **local-Mode**, aber der `hermes`-CLI-Binary ist auf "
-                "diesem Host nicht installiert.\n\n"
-                "**Lösung:** Wechsel in den **SSH-Mode**, damit Hermes auf seiner VM aufgerufen wird. "
-                "→ [Settings → 🛰️ App](/settings/) und dort:\n"
-                "  • Modus: `SSH`\n"
-                "  • Host/IP der Hermes-VM eintragen\n"
-                "  • Verbindung testen → grün\n"
-            )
-        return (
-            "⚠️ Der `hermes`-Befehl wurde auf der konfigurierten Hermes-VM nicht gefunden. "
-            f"Konfigurierter Binary-Name: `{cfg.hermes_bin}`. "
-            "Prüfe in **Settings → 🛰️ App** den Wert *Hermes-Binary* "
-            "(z.B. `/root/.local/bin/hermes`) oder ob Hermes überhaupt installiert ist."
-        )
 
-    if result.returncode == -1 and "Timeout" in err:
-        return (
-            f"⏱ Der Hermes-Agent hat länger als {chat_timeout}s gebraucht und ich "
-            "habe abgebrochen.\n\n"
-            "Möglichkeiten:\n"
-            "• Frage nochmal stellen — der Agent kann gerade beschäftigt sein.\n"
-            f"• Timeout erhöhen unter **Settings → 🛰️ App → Chat-Timeout** "
-            f"(aktuell {chat_timeout}s, max. 1800s).\n"
-            "• Über SSH/VM prüfen, ob der `hermes`-Prozess wirklich noch läuft."
-        )
-    return f"Da ist etwas schiefgelaufen: {err}"
+@app.route("/api/chat/jobs/<job_id>/stop", methods=["POST"])
+def api_chat_job_stop(job_id):
+    if not _hchat.stop_job(job_id):
+        return jsonify({"error": "Job läuft nicht (mehr)"}), 404
+    return jsonify({"status": "ok"})
 
 
 def _chat_shared_root() -> str:
-    """Liefert den aktuell konfigurierten Shared-Folder (session-Override > cfg)."""
-    return (session.get('shared_folder') or SHARED_FOLDER or cfg.exchange_path).rstrip("/")
+    """Liefert den aktuell konfigurierten Arbeitsordner (session-Override > cfg)."""
+    return (session.get('shared_folder') or SHARED_FOLDER or cfg.exchange_path).rstrip("/") or "/"
 
 
 def _chat_shared_resolve(subpath: str) -> Optional[str]:
-    """Sichere Auflösung: Subpfad gegen Shared-Folder-Root, mit ``..``-Schutz.
+    """Sichere Auflösung: Subpfad gegen den Arbeitsordner, mit ``..``-Schutz.
 
     Liefert ``None`` wenn Traversal versucht wird.
     """
@@ -3661,12 +3703,12 @@ def _chat_shared_resolve(subpath: str) -> Optional[str]:
         if "\x00" in p:
             return None
         parts.append(p)
-    return f"{root}/{'/'.join(parts)}" if parts else root
+    return f"{root.rstrip('/')}/{'/'.join(parts)}" if parts else root
 
 
 @app.route("/api/chat/shared/folder", methods=["POST"])
 def api_chat_set_shared_folder():
-    """Freigegebenen Ordner setzen (akzeptiert auch remote Pfade)."""
+    """Arbeitsordner setzen (akzeptiert auch gemountete Pfade auf der VM)."""
     data = request.get_json(silent=True) or {}
     folder_path = data.get("folder", "").strip()
     if not folder_path:
@@ -3680,7 +3722,7 @@ def api_chat_set_shared_folder():
 
 @app.route("/api/chat/shared/folder/exchange", methods=["POST"])
 def api_chat_set_shared_folder_exchange():
-    """Setzt den konfigurierten Austausch-Ordner (cfg.exchange_path) als Shared-Folder."""
+    """Setzt den konfigurierten Austausch-Ordner (cfg.exchange_path) als Arbeitsordner."""
     target = cfg.exchange_path
     if not get_client().is_dir(target):
         return jsonify({"error": f"Austausch-Ordner '{target}' nicht erreichbar"}), 400
@@ -3720,11 +3762,8 @@ def api_chat_picker_browse():
         return jsonify({"error": f"Ordner nicht erreichbar: {abs_path}", "root": root_str}), 404
 
     # Breadcrumb-Liste (jedes Element ist absoluter Pfad)
-    crumbs = []
-    if abs_path == root_str:
-        crumbs.append({"label": root_str.rsplit("/", 1)[-1] or root_str, "path": root_str})
-    else:
-        crumbs.append({"label": root_str.rsplit("/", 1)[-1] or root_str, "path": root_str})
+    crumbs = [{"label": root_str.rsplit("/", 1)[-1] or root_str, "path": root_str}]
+    if abs_path != root_str:
         rel = abs_path[len(root_str):].lstrip("/")
         cur = root_str
         for seg in rel.split("/"):
@@ -3735,10 +3774,8 @@ def api_chat_picker_browse():
 
     entries = []
     for e in client.list_dir(abs_path):
-        if e.name.startswith("."):
-            continue
-        if not e.is_dir:
-            continue   # nur Ordner anzeigen
+        if e.name.startswith(".") or not e.is_dir:
+            continue   # nur sichtbare Ordner anzeigen
         entries.append({"name": e.name, "path": f"{abs_path.rstrip('/')}/{e.name}"})
 
     return jsonify({
@@ -3749,80 +3786,16 @@ def api_chat_picker_browse():
     })
 
 
-@app.route("/api/chat/shared/folder/upload", methods=["POST"])
-def api_chat_set_shared_folder_upload():
-    """Empfängt einen kompletten Ordner per Browser-File-Picker (webkitdirectory).
-
-    Files-Liste enthält Files mit ihren relativen Pfaden im Feld ``relpath``
-    (z.B. ``myproject/src/main.py``). Wir legen alles unter
-    ``<SHARED_UPLOAD_ROOT>/folder_<dirname>_<timestamp>/`` ab und setzen
-    diesen lokalen Pfad als Shared-Folder für den Hermes-Agent.
-
-    Achtung: das ist ein einmaliger SNAPSHOT-Upload. Änderungen, die der User
-    danach lokal macht, kommen NICHT automatisch nach. Für synchronisierte
-    Ordner sollte der User den Austausch-Ordner (Button „🏠") verwenden.
-    """
-    files = request.files.getlist("files")
-    if not files:
-        return jsonify({"error": "Keine Dateien ausgewählt"}), 400
-
-    # Den (vom Browser gelieferten) Top-Ordner aus dem ersten Pfad ableiten
-    first_rel = request.form.get("relpaths_0") or files[0].filename or "upload"
-    top_dir = first_rel.split("/", 1)[0] if "/" in first_rel else "upload"
-    safe_top = secure_filename(top_dir) or "upload"
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    target_dir = Path(SHARED_UPLOAD_ROOT) / f"folder_{safe_top}_{timestamp}"
-    target_dir.mkdir(parents=True, exist_ok=True)
-
-    saved = 0
-    skipped = 0
-    for i, f in enumerate(files):
-        relpath = (request.form.get(f"relpaths_{i}") or f.filename or "").strip()
-        if not relpath:
-            skipped += 1
-            continue
-        # Pfad-Traversal-Schutz: relative Pfade ohne ".." und keine absoluten Pfade
-        parts = []
-        for seg in relpath.replace("\\", "/").split("/"):
-            if seg in ("", ".", ".."):
-                continue
-            parts.append(secure_filename(seg) or "_")
-        if not parts:
-            skipped += 1
-            continue
-        # Top-Dir abtrennen, damit nicht doppelt
-        if parts[0] == safe_top:
-            parts = parts[1:]
-        if not parts:
-            skipped += 1
-            continue
-        dest = target_dir.joinpath(*parts)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            f.save(str(dest))
-            saved += 1
-        except Exception:
-            skipped += 1
-
-    session['shared_folder'] = str(target_dir)
-    return jsonify({
-        "status": "ok",
-        "folder": str(target_dir),
-        "saved": saved,
-        "skipped": skipped,
-        "top_dir": safe_top,
-    })
-
-
 @app.route("/api/chat/shared/browse", methods=["GET"])
 def api_chat_browse_shared():
-    """Inhalt eines Unterordners im freigegebenen Folder (lazy-loaded Tree).
+    """Inhalt eines Unterordners im Arbeitsordner (lazy-loaded Tree).
 
     Query-Parameter:
         path: relativer Subpfad (default: Root)
+        hidden: ``1`` zeigt auch Dateien, die mit ``.`` beginnen
     """
     subpath = request.args.get("path", "")
+    show_hidden = request.args.get("hidden") == "1"
     target = _chat_shared_resolve(subpath)
     if target is None:
         return jsonify({"error": "Ungültiger Pfad"}), 400
@@ -3832,7 +3805,7 @@ def api_chat_browse_shared():
 
     entries = []
     for e in client.list_dir(target):
-        if e.name.startswith("."):
+        if e.name.startswith(".") and not show_hidden:
             continue
         rel = (subpath.rstrip("/") + "/" + e.name).lstrip("/") if subpath else e.name
         entries.append({
@@ -3841,6 +3814,7 @@ def api_chat_browse_shared():
             "type": "folder" if e.is_dir else _guess_type(e.name),
             "is_dir": e.is_dir,
             "size": 0 if e.is_dir else e.size,
+            "mtime": e.modified or 0,
             "modified": datetime.fromtimestamp(e.modified).strftime("%d.%m.%Y %H:%M") if e.modified else "",
         })
     # Ordner zuerst, dann alphabetisch
@@ -3848,60 +3822,28 @@ def api_chat_browse_shared():
     return jsonify({"entries": entries, "folder": target, "subpath": subpath, "exists": True})
 
 
-# Editierbare Text-Endungen für den Code-Editor.
-_EDITABLE_TEXT_EXTS = {
-    ".md", ".txt", ".log", ".yaml", ".yml", ".json", ".py", ".sh", ".bash",
-    ".html", ".htm", ".css", ".js", ".mjs", ".ts", ".tsx", ".jsx",
-    ".ini", ".cfg", ".conf", ".toml", ".xml", ".csv", ".tsv",
-    ".env", ".gitignore", ".dockerignore", ".sql",
-}
+_EDITOR_MAX_BYTES = 5 * 1024 * 1024
 
 
-def _is_editable_path(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1].lower()
-    if "." not in name:
-        # Dateien ohne Endung wie Dockerfile, Makefile zulassen
-        return name in {"dockerfile", "makefile", "readme"}
-    ext = "." + name.rsplit(".", 1)[-1]
-    return ext in _EDITABLE_TEXT_EXTS
+def _decode_text(raw: bytes) -> Optional[str]:
+    """Bytes → Text für den Editor; ``None`` wenn die Datei binär ist."""
+    if b"\x00" in raw[:8192]:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("cp1252")
+        except UnicodeDecodeError:
+            return None
 
 
 @app.route("/api/chat/shared/read", methods=["GET"])
 def api_chat_shared_read():
-    """Liest eine Text-Datei aus dem Shared-Folder (für den Code-Editor)."""
-    subpath = request.args.get("path", "")
-    target = _chat_shared_resolve(subpath)
-    if target is None:
-        return jsonify({"error": "Ungültiger Pfad"}), 400
-    if not _is_editable_path(target):
-        return jsonify({"error": "Dateityp nicht editierbar"}), 415
-    client = get_client()
-    st = client.stat(target)
-    if st is None or st.is_dir:
-        return jsonify({"error": "Datei nicht gefunden"}), 404
-    if st.size > 2 * 1024 * 1024:  # 2 MB Limit (Editor wird sonst träge)
-        return jsonify({"error": f"Datei zu groß ({st.size//1024} KB > 2 MB)"}), 413
-    content = client.read_text(target)
-    if content is None:
-        return jsonify({"error": "Datei nicht lesbar (vermutlich binär)"}), 415
-    return jsonify({
-        "path": subpath,
-        "name": target.rsplit("/", 1)[-1],
-        "content": content,
-        "size": st.size,
-        "modified": datetime.fromtimestamp(st.modified).isoformat() if st.modified else "",
-    })
+    """Liest eine Text-Datei aus dem Arbeitsordner (für den Code-Editor).
 
-
-@app.route("/api/chat/shared/raw", methods=["GET"])
-def api_chat_shared_raw():
-    """Liefert eine Binär-Datei aus dem Shared-Folder roh aus (Bilder, PDFs).
-
-    Anders als ``/read`` (das nur Text/Code editorierbar zurückgibt) streamt
-    dieser Endpoint die Datei mit korrektem MIME-Type, sodass der Browser
-    Bilder via ``<img>`` und PDFs via ``<embed>`` direkt rendern kann.
-    Funktioniert sowohl im local- als auch im SSH-Mode — bei SSH wird die
-    Datei in den Server-Memory geladen und durchgereicht.
+    Seit v1.4.1 nicht mehr auf eine Endungs-Liste beschränkt: jede Datei,
+    die kein Binärinhalt ist, lässt sich öffnen.
     """
     subpath = request.args.get("path", "")
     target = _chat_shared_resolve(subpath)
@@ -3911,42 +3853,177 @@ def api_chat_shared_raw():
     st = client.stat(target)
     if st is None or st.is_dir:
         return jsonify({"error": "Datei nicht gefunden"}), 404
-    # Sanity: max 50 MB durch die Pipe — sonst Browser-OOM
-    if st.size > 50 * 1024 * 1024:
-        return jsonify({"error": f"Datei zu groß ({st.size//1024//1024} MB > 50 MB)"}), 413
+    if st.size > _EDITOR_MAX_BYTES:
+        return jsonify({"error": f"Datei zu groß für den Editor ({st.size // 1024} KB > 5 MB)"}), 413
+    raw = client.read_bytes(target)
+    if raw is None:
+        return jsonify({"error": "Datei nicht lesbar"}), 404
+    content = _decode_text(raw)
+    if content is None:
+        return jsonify({"error": "Binärdatei – kann nicht im Editor geöffnet werden", "binary": True}), 415
+    return jsonify({
+        "path": subpath,
+        "name": target.rsplit("/", 1)[-1],
+        "content": content,
+        "size": st.size,
+        "mtime": st.modified or 0,
+        "modified": datetime.fromtimestamp(st.modified).isoformat() if st.modified else "",
+    })
 
-    import mimetypes
+
+@app.route("/api/chat/shared/stat", methods=["GET"])
+def api_chat_shared_stat():
+    """Änderungszeit/Größe einer Datei – damit der Editor merkt, wenn Hermes sie geändert hat."""
+    target = _chat_shared_resolve(request.args.get("path", ""))
+    if target is None:
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    st = get_client().stat(target)
+    if st is None:
+        return jsonify({"exists": False})
+    return jsonify({"exists": True, "is_dir": st.is_dir, "size": st.size, "mtime": st.modified or 0})
+
+
+@app.route("/api/chat/shared/raw", methods=["GET"])
+def api_chat_shared_raw():
+    """Liefert eine Datei aus dem Arbeitsordner roh aus (Bilder, PDFs, Download).
+
+    ``?download=1`` erzwingt einen Download statt der Inline-Anzeige.
+    """
+    subpath = request.args.get("path", "")
+    target = _chat_shared_resolve(subpath)
+    if target is None:
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    client = get_client()
+    st = client.stat(target)
+    if st is None or st.is_dir:
+        return jsonify({"error": "Datei nicht gefunden"}), 404
+    as_attachment = request.args.get("download") == "1"
+    if st.size > 200 * 1024 * 1024:
+        return jsonify({"error": f"Datei zu groß ({st.size // 1024 // 1024} MB > 200 MB)"}), 413
+
     mime, _ = mimetypes.guess_type(target)
-    if not mime:
-        mime = "application/octet-stream"
-
+    mime = mime or "application/octet-stream"
+    name = target.rsplit("/", 1)[-1]
     if client.mode == "local":
-        return send_file(target, mimetype=mime, conditional=True)
+        return send_file(target, mimetype=mime, conditional=True,
+                         as_attachment=as_attachment, download_name=name)
 
-    # SSH-Mode: Datei in den Server-Memory holen und durchreichen.
     raw = client.read_bytes(target)
     if raw is None:
         return jsonify({"error": "Datei nicht lesbar"}), 502
     from io import BytesIO
-    return send_file(BytesIO(raw), mimetype=mime,
-                     download_name=target.rsplit("/", 1)[-1])
+    return send_file(BytesIO(raw), mimetype=mime, as_attachment=as_attachment, download_name=name)
 
 
 @app.route("/api/chat/shared/write", methods=["POST"])
 def api_chat_shared_write():
-    """Schreibt eine Text-Datei im Shared-Folder zurück."""
+    """Schreibt eine Text-Datei im Arbeitsordner (Editor-Speichern / neue Datei).
+
+    Body: ``{path, content, create_only?, expected_mtime?}``. Mit
+    ``expected_mtime`` wird ein Konflikt gemeldet (409), wenn die Datei
+    inzwischen extern (z.B. von Hermes) geändert wurde.
+    """
     data = request.get_json(silent=True) or {}
     subpath = (data.get("path") or "").strip()
     content = data.get("content", "")
+    if not isinstance(content, str):
+        return jsonify({"error": "Ungültiger Inhalt"}), 400
     target = _chat_shared_resolve(subpath)
     if target is None or not subpath:
         return jsonify({"error": "Ungültiger Pfad"}), 400
-    if not _is_editable_path(target):
-        return jsonify({"error": "Dateityp nicht editierbar"}), 415
     client = get_client()
+    st = client.stat(target)
+    if st is not None and st.is_dir:
+        return jsonify({"error": "Pfad ist ein Ordner"}), 400
+    if data.get("create_only") and st is not None:
+        return jsonify({"error": "Datei existiert bereits"}), 409
+    expected = data.get("expected_mtime")
+    if expected and st is not None and not data.get("force"):
+        try:
+            if abs(float(st.modified or 0) - float(expected)) > 1.0:
+                return jsonify({"error": "Datei wurde inzwischen geändert", "conflict": True}), 409
+        except (TypeError, ValueError):
+            pass
     if not client.write_text(target, content):
         return jsonify({"error": "Schreiben fehlgeschlagen"}), 500
-    return jsonify({"status": "ok", "path": subpath, "bytes": len(content)})
+    new_st = client.stat(target)
+    return jsonify({"status": "ok", "path": subpath, "bytes": len(content.encode("utf-8")),
+                    "mtime": (new_st.modified if new_st else 0) or 0})
+
+
+@app.route("/api/chat/shared/mkdir", methods=["POST"])
+def api_chat_shared_mkdir():
+    data = request.get_json(silent=True) or {}
+    subpath = (data.get("path") or "").strip()
+    target = _chat_shared_resolve(subpath)
+    if target is None or not subpath:
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    client = get_client()
+    if client.exists(target):
+        return jsonify({"error": "Existiert bereits"}), 409
+    if not client.mkdir(target):
+        return jsonify({"error": "Ordner konnte nicht angelegt werden"}), 500
+    return jsonify({"status": "ok", "path": subpath})
+
+
+@app.route("/api/chat/shared/rename", methods=["POST"])
+def api_chat_shared_rename():
+    """Datei/Ordner umbenennen oder verschieben (innerhalb des Arbeitsordners)."""
+    data = request.get_json(silent=True) or {}
+    src_sub = (data.get("path") or "").strip()
+    dst_sub = (data.get("new_path") or "").strip()
+    src = _chat_shared_resolve(src_sub)
+    dst = _chat_shared_resolve(dst_sub)
+    if not src_sub or not dst_sub or src is None or dst is None or src == _chat_shared_root():
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    if dst == src or dst.startswith(src.rstrip("/") + "/"):
+        return jsonify({"error": "Ziel liegt im Quellordner"}), 400
+    client = get_client()
+    if not client.exists(src):
+        return jsonify({"error": "Quelle nicht gefunden"}), 404
+    if client.exists(dst):
+        return jsonify({"error": "Ziel existiert bereits"}), 409
+    if not client.rename(src, dst):
+        return jsonify({"error": "Umbenennen fehlgeschlagen"}), 500
+    return jsonify({"status": "ok", "path": dst_sub})
+
+
+@app.route("/api/chat/shared/delete", methods=["POST"])
+def api_chat_shared_delete():
+    data = request.get_json(silent=True) or {}
+    subpath = (data.get("path") or "").strip()
+    target = _chat_shared_resolve(subpath)
+    if target is None or not subpath or target == _chat_shared_root():
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    client = get_client()
+    st = client.stat(target)
+    if st is None:
+        return jsonify({"error": "Nicht gefunden"}), 404
+    ok = client.rmtree(target) if st.is_dir else client.remove(target)
+    if not ok:
+        return jsonify({"error": "Löschen fehlgeschlagen"}), 500
+    return jsonify({"status": "ok"})
+
+
+@app.route("/api/chat/shared/upload", methods=["POST"])
+def api_chat_shared_upload():
+    """Dateien/Ordner in einen Ordner des Arbeitsordners hochladen.
+
+    Formfelder: ``target`` (Subpfad), ``files`` (mehrfach), ``relpaths``
+    (gleiche Reihenfolge, optional für Ordner-Uploads), ``extract=1`` packt
+    ZIP-/TAR-Archive direkt aus.
+    """
+    target = _chat_shared_resolve(request.form.get("target", ""))
+    if target is None:
+        return jsonify({"error": "Ungültiger Pfad"}), 400
+    client = get_client()
+    if not client.is_dir(target):
+        return jsonify({"error": "Ziel ist kein Ordner"}), 400
+    result = _store_uploads(target, request.files.getlist("files"),
+                            request.form.getlist("relpaths"),
+                            extract=request.form.get("extract") == "1", top_map=_parse_top_map())
+    status = 200 if (result["saved"] or result["extracted"] or not result["errors"]) else 500
+    return jsonify(result), status
 
 
 def _guess_type(filename):
@@ -3958,65 +4035,35 @@ def _guess_type(filename):
         'py': 'code', 'js': 'code', 'ts': 'code', 'html': 'code', 'css': 'code', 'sh': 'code',
         'mp4': 'video', 'avi': 'video', 'mkv': 'video',
         'mp3': 'audio', 'wav': 'audio', 'ogg': 'audio',
+        'zip': 'archive', 'tar': 'archive', 'gz': 'archive', 'tgz': 'archive', '7z': 'archive',
     }
     return types.get(ext, 'file')
 
 
 @app.route("/api/chat/upload", methods=["POST"])
 def api_chat_upload():
-    """Datei-Upload für Chat."""
-    if 'file' not in request.files:
+    """Chat-Anhänge: landen im Austausch-Ordner (``chat-uploads/<Datum>/``).
+
+    So kann Hermes die Dateien auch im SSH-Mode direkt lesen – früher lagen
+    sie nur lokal beim Portal und waren für den Agent unerreichbar.
+    Liefert die absoluten Pfade auf dem Agent-Host zurück.
+    """
+    files = request.files.getlist("files") or request.files.getlist("file")
+    if not files:
         return jsonify({"error": "Keine Datei angegeben"}), 400
-    
-    file = request.files['file']
-    if file.filename == '':
-        return jsonify({"error": "Keine Datei ausgewählt"}), 400
-    
-    # Sicheren Filenamen erstellen
-    filename = secure_filename(file.filename) if file.filename else 'unnamed'
-    if not filename:
-        filename = 'unnamed'
-    
-    # Mit Zeitstempel für Eindeutigkeit
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    upload_filename = f"{timestamp}_{filename}"
-    upload_path = os.path.join(SHARED_UPLOAD_ROOT, upload_filename)
-    
-    file.save(upload_path)
-    
-    # Berechtigungen setzen
-    try:
-        os.chmod(upload_path, 0o664)
-    except Exception:
-        pass
-    
-    file_url = f"/api/chat/download/{upload_filename}"
-    file_type = _guess_type(filename)
-    file_size = os.path.getsize(upload_path)
-    
+    client = get_client()
+    day = datetime.now().strftime("%Y-%m-%d")
+    target = f"{cfg.exchange_path.rstrip('/')}/{CHAT_UPLOAD_SUBDIR}/{day}"
+    if not client.mkdir(target):
+        return jsonify({"error": f"Upload-Ordner {target} konnte nicht angelegt werden"}), 500
+    result = _store_uploads(target, files, [], extract=False)
+    if not result["saved"]:
+        return jsonify({"error": "; ".join(result["errors"]) or "Upload fehlgeschlagen"}), 500
     return jsonify({
         "status": "ok",
-        "file_name": filename,
-        "file_url": file_url,
-        "file_type": file_type,
-        "file_size": file_size,
-        "upload_filename": upload_filename
+        "files": [{"name": p.rsplit("/", 1)[-1], "path": p, "type": _guess_type(p)}
+                  for p in result["paths"]],
     })
-
-
-@app.route("/api/chat/download/<filename>")
-def api_chat_download(filename):
-    """Herunterladen einer hochgeladenen Datei."""
-    return send_from_directory(SHARED_UPLOAD_ROOT, filename)
-
-
-@app.route("/api/chat/shared/file/<path:filename>")
-def api_chat_serve_shared_file(filename):
-    """Serve files from the shared folder for chat attachment."""
-    folder = session.get('shared_folder') or SHARED_FOLDER
-    if not folder or not os.path.isdir(folder):
-        abort(404)
-    return send_from_directory(folder, filename)
 
 
 # --------------------------------------------------------------------
@@ -4503,7 +4550,6 @@ def briefing_page():
             headers = response[2]
 
     if isinstance(html, str):
-        prefix = (request.script_root or "")
         lang = cfg.get("language") or "en"
         fab_html = (
             '<div id="hp-briefing-fab" style="position:fixed;right:1.25rem;bottom:1.25rem;z-index:9999;'

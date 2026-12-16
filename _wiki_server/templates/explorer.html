@@ -18,12 +18,13 @@
 
     <span class="tb-sep"></span>
 
-    {# Upload (versteckter file-input) #}
-    <button class="tb-btn" type="button" onclick="document.getElementById('explorer-file-input').click()" title="Datei(en) hochladen">📤 Hochladen</button>
-    <form id="explorer-upload-form" method="POST" enctype="multipart/form-data" action="{{ url_for('explorer_upload') }}" style="display:none;">
-        <input type="hidden" name="target" value="{{ current_path }}">
-        <input id="explorer-file-input" type="file" name="files" multiple onchange="document.getElementById('explorer-upload-form').submit()">
-    </form>
+    {# Upload: Dateien, ganze Ordner, ZIP/TAR-Archive (werden entpackt) #}
+    <button class="tb-btn" type="button" onclick="document.getElementById('explorer-file-input').click()" title="Eine oder mehrere Dateien hochladen">📤 Dateien</button>
+    <button class="tb-btn" type="button" onclick="document.getElementById('explorer-dir-input').click()" title="Einen kompletten Ordner inkl. Unterordnern hochladen">🗂️ Ordner</button>
+    <button class="tb-btn" type="button" onclick="document.getElementById('explorer-zip-input').click()" title="ZIP- oder TAR-Archiv hochladen und hier entpacken">🗜️ ZIP importieren</button>
+    <input id="explorer-file-input" type="file" multiple style="display:none;" onchange="explorerUploadFromInput(this, false)">
+    <input id="explorer-dir-input" type="file" webkitdirectory directory multiple style="display:none;" onchange="explorerUploadFromInput(this, false)">
+    <input id="explorer-zip-input" type="file" multiple accept=".zip,.tar,.tgz,.gz,.bz2,.xz,application/zip" style="display:none;" onchange="explorerUploadFromInput(this, true)">
 
     {# Neuer Ordner #}
     <button class="tb-btn" type="button" onclick="explorerMkdir()" title="Neuen Ordner erstellen">📁 Neuer Ordner</button>
@@ -84,6 +85,8 @@
                 <td class="row-actions">
                     {% if not e.is_dir %}
                     <a href="{{ url_for('explorer_browse', subpath=(current_path + '/' + e.name).lstrip('/')) }}" download title="Herunterladen">⬇️</a>
+                    {% else %}
+                    <a href="{{ url_for('explorer_zip', path=(current_path + '/' + e.name).lstrip('/')) }}" title="Ordner als ZIP herunterladen">🗜️</a>
                     {% endif %}
                     <form method="POST" action="{{ url_for('explorer_delete') }}" style="display:inline;" onsubmit="return confirm('„{{ e.name }}“ wirklich löschen{% if e.is_dir %} (inkl. Inhalt){% endif %}?');">
                         <input type="hidden" name="path" value="{{ (current_path + '/' + e.name).lstrip('/') }}">
@@ -109,7 +112,26 @@
     <span title="{{ absolute_path }}">{{ absolute_path }}</span>
 </div>
 
-<div id="drop-overlay" class="drop-overlay">📤 Loslassen, um in diesen Ordner hochzuladen</div>
+<div id="drop-overlay" class="drop-overlay">📤 Loslassen, um Dateien oder Ordner hierher hochzuladen</div>
+
+<div id="explorer-progress" class="explorer-progress" style="display:none;">
+    <div class="explorer-progress-label" id="explorer-progress-label">Lade hoch …</div>
+    <div class="explorer-progress-bar"><div id="explorer-progress-fill"></div></div>
+</div>
+
+<style>
+.explorer-progress {
+    position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
+    z-index: 9000; min-width: 320px; max-width: 90vw;
+    background: var(--surface2, #22262f); border: 1px solid var(--border, #2a2e38);
+    border-radius: 10px; padding: 0.75rem 1rem; box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+}
+.explorer-progress-label { font-size: 0.85rem; margin-bottom: 0.45rem; }
+.explorer-progress-bar { height: 6px; border-radius: 3px; background: var(--bg-tertiary, #1a1d24); overflow: hidden; }
+#explorer-progress-fill { height: 100%; width: 0; background: var(--accent, #5cc8ff); transition: width 0.2s; }
+</style>
+
+<script src="{{ url_for('static', filename='portal/uploader.js') }}?v={{ portal_asset_version }}"></script>
 
 <script>
 function explorerMkdir() {
@@ -119,49 +141,80 @@ function explorerMkdir() {
     document.getElementById('explorer-mkdir-form').submit();
 }
 
-// Drag & Drop für Upload in den aktuellen Ordner
+var EXPLORER_TARGET = {{ current_path|tojson }};
+
+function explorerShowProgress(label, pct) {
+    var box = document.getElementById('explorer-progress');
+    box.style.display = 'block';
+    document.getElementById('explorer-progress-label').textContent = label;
+    document.getElementById('explorer-progress-fill').style.width = (pct || 0) + '%';
+}
+
+function explorerUpload(items, extract) {
+    if (!items.length) return;
+    if (!extract && window.HPUploader.hasArchives(items) && items.length <= 20) {
+        extract = confirm('Archive (ZIP/TAR) gefunden.\n\nOK = direkt hier entpacken\nAbbrechen = als Datei hochladen');
+    }
+    var count = items.length;
+    explorerShowProgress('Lade ' + count + ' Datei(en) hoch …', 0);
+    window.HPUploader.upload(items, {
+        endpoint: '{{ url_for("explorer_upload") }}',
+        fields: { target: EXPLORER_TARGET, extract: extract ? '1' : '0' },
+        onProgress: function (pct, done, total) {
+            explorerShowProgress('Lade hoch … ' + done + ' / ' + total + ' Datei(en) · ' + pct + ' %', pct);
+        }
+    }).then(function (res) {
+        var msg = [];
+        if (res.saved) msg.push(res.saved + ' Datei(en) hochgeladen');
+        if (res.extracted) msg.push(res.extracted + ' Datei(en) entpackt');
+        if (res.errors.length) msg.push(res.errors.length + ' Fehler');
+        explorerShowProgress('✓ ' + (msg.join(' · ') || 'Fertig'), 100);
+        if (res.errors.length) alert('Beim Upload gab es Fehler:\n\n' + res.errors.slice(0, 10).join('\n'));
+        setTimeout(function () { location.reload(); }, 600);
+    }).catch(function (err) {
+        explorerShowProgress('❌ ' + err.message, 100);
+        alert('Upload fehlgeschlagen: ' + err.message);
+    });
+}
+
+function explorerUploadFromInput(input, extract) {
+    var items = window.HPUploader.fromFileList(input.files);
+    input.value = '';
+    explorerUpload(items, extract);
+}
+
+// Drag & Drop: Dateien UND Ordner (rekursiv) in den aktuellen Ordner
 (function() {
     var overlay = document.getElementById('drop-overlay');
-    var fileInput = document.getElementById('explorer-file-input');
-    var form = document.getElementById('explorer-upload-form');
     var dragCount = 0;
 
     function show() { overlay.classList.add('active'); }
     function hide() { overlay.classList.remove('active'); }
+    function hasFiles(e) {
+        return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    }
 
     window.addEventListener('dragenter', function(e) {
-        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+        if (!hasFiles(e)) return;
         dragCount++;
         show();
     });
     window.addEventListener('dragover', function(e) {
-        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+        if (!hasFiles(e)) return;
         e.preventDefault();
     });
-    window.addEventListener('dragleave', function(e) {
+    window.addEventListener('dragleave', function() {
         dragCount = Math.max(0, dragCount - 1);
         if (dragCount === 0) hide();
     });
     window.addEventListener('drop', function(e) {
-        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        if (!hasFiles(e)) return;
         e.preventDefault();
         dragCount = 0;
         hide();
-        // FileList ist read-only -> wir nutzen DataTransfer für den input
-        try {
-            fileInput.files = e.dataTransfer.files;
-            form.submit();
-        } catch (err) {
-            // Fallback: per FormData posten
-            var fd = new FormData(form);
-            for (var i = 0; i < e.dataTransfer.files.length; i++) {
-                fd.append('files', e.dataTransfer.files[i]);
-            }
-            fetch(form.action, {
-                method: 'POST', body: fd,
-                headers: {'X-Requested-With': 'fetch'}
-            }).then(function(){ location.reload(); });
-        }
+        window.HPUploader.fromDataTransfer(e.dataTransfer).then(function (items) {
+            explorerUpload(items, false);
+        });
     });
 })();
 

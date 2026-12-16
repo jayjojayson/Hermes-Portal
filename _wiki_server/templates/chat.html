@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Chat – Jay&TecWorld{% endblock %}
+{% block title %}Chat – {{ agent_name }}{% endblock %}
 {% block page_key %}chat{% endblock %}
 
 {% block extra_head %}
@@ -579,79 +579,191 @@ body[data-page="chat"] .footer {
     background: var(--accent-glow); border-radius: 4px; display: none;
 }
 .shared-folder-status.active { display: block; }
+
+/* ===== v1.4.1: Hermes-Sessions, Tool-Aktivität, Markdown, Datei-Werkzeuge ===== */
+.chat-sidebar-tools { display: flex; gap: 4px; align-items: center; }
+.chat-sidebar-tools .icon-btn {
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-dim); cursor: pointer; width: 28px; height: 28px; font-size: 0.85rem;
+}
+.chat-sidebar-tools .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+.chat-sidebar.collapsed .chat-sidebar-tools .icon-btn,
+.chat-sidebar.collapsed .chat-list-filter { display: none; }
+.chat-list-filter {
+    display: flex; align-items: center; gap: 6px; padding: 0 14px 8px;
+    font-size: 0.75rem; color: var(--text-dim); cursor: pointer; user-select: none;
+}
+.chat-list-group { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-dim); padding: 10px 10px 4px; }
+.chat-list-meta { display: flex; gap: 6px; align-items: center; margin-top: 3px;
+    font-size: 0.65rem; color: var(--text-dim); }
+.chat-list-meta .badge { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.chat-list-item .running-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    display: inline-block; animation: send-pulse 1.2s ease-in-out infinite;
+}
+.chat-list-error { padding: 14px; font-size: 0.8rem; color: var(--danger); line-height: 1.5; }
+
+.chat-area-header { gap: 8px; }
+.chat-area-header h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-session-meta { font-size: 0.72rem; color: var(--text-dim); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; max-width: 45%; direction: rtl; text-align: left; }
+.chat-area-header h3 { min-width: 80px; }
+.chat-header-btn {
+    background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text-dim);
+    cursor: pointer; padding: 3px 8px; font-size: 0.8rem;
+}
+.chat-header-btn:hover { color: var(--accent); border-color: var(--accent); }
+.chat-header-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+.message-bubble { line-height: 1.55; overflow-wrap: anywhere; position: relative; }
+.message-bubble h1, .message-bubble h2, .message-bubble h3, .message-bubble h4 {
+    margin: 10px 0 6px; font-size: 1rem; font-weight: 700; }
+.message-bubble h1 { font-size: 1.15rem; }
+.message-bubble ul, .message-bubble ol { margin: 6px 0 6px 20px; padding: 0; }
+.message-bubble li { margin: 2px 0; }
+.message-bubble p { margin: 0 0 8px; }
+.message-bubble p:last-child { margin-bottom: 0; }
+.message-bubble blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--border);
+    color: var(--text-dim); }
+.message-bubble table { border-collapse: collapse; margin: 8px 0; font-size: 0.85rem; display: block; overflow-x: auto; }
+.message-bubble th, .message-bubble td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.message-bubble hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
+.message-bubble a { color: var(--accent); }
+.message.user .message-bubble a { color: #fff; text-decoration: underline; }
+.message-bubble .code-wrap { position: relative; }
+.message-bubble .code-lang { position: absolute; top: 4px; left: 10px; font-size: 0.65rem; color: var(--text-dim); }
+.message-bubble .code-wrap pre { padding-top: 20px; }
+.copy-btn {
+    position: absolute; top: 4px; right: 6px; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text-dim); border-radius: 6px; font-size: 0.7rem; padding: 1px 6px; cursor: pointer;
+    opacity: 0; transition: opacity 0.15s;
+}
+.code-wrap:hover .copy-btn, .message-bubble:hover > .copy-btn { opacity: 1; }
+.message-bubble > .copy-btn { top: -10px; right: -6px; }
+a.file-link { cursor: pointer; text-decoration: underline dotted; }
+.message { max-width: 85%; }
+.message.activity { align-self: stretch; max-width: 100%; padding-left: 42px; }
+.activity-block {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    font-size: 0.8rem; color: var(--text-dim);
+}
+.activity-block > summary { cursor: pointer; padding: 6px 10px; user-select: none; }
+.activity-block[open] > summary { border-bottom: 1px solid var(--border); }
+.activity-item { padding: 6px 10px; border-bottom: 1px dashed var(--border); }
+.activity-item:last-child { border-bottom: 0; }
+.activity-item .tool-name { color: var(--accent); font-weight: 600; font-family: var(--mono); }
+.activity-item pre {
+    margin: 4px 0 0; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 6px;
+    max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    font-size: 0.75rem; color: var(--text);
+}
+.reasoning-block { margin-bottom: 6px; font-size: 0.8rem; color: var(--text-dim); }
+.reasoning-block summary { cursor: pointer; }
+.reasoning-block pre { white-space: pre-wrap; font-size: 0.75rem; max-height: 260px; overflow: auto; }
+.message.local .message-bubble { border-style: dashed !important; }
+.chat-truncated { text-align: center; font-size: 0.75rem; color: var(--text-dim); }
+.typing-indicator .typing-elapsed { font-variant-numeric: tabular-nums; }
+
+/* Datei-Baum: Werkzeugleiste + Aktionen pro Eintrag */
+.chat-files-toolbar {
+    display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border);
+}
+.chat-files-col.collapsed .chat-files-toolbar { display: none; }
+.chat-files-toolbar button {
+    background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim);
+    cursor: pointer; font-size: 0.78rem; padding: 2px 6px;
+}
+.chat-files-toolbar button:hover, .chat-files-toolbar button.active { color: var(--accent); border-color: var(--accent); }
+.chat-files-target { font-size: 0.7rem; color: var(--text-dim); padding: 4px 10px 0; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+.chat-files-col.collapsed .chat-files-target { display: none; }
+.chat-tree-node { position: relative; }
+.chat-tree-node.selected-dir { box-shadow: inset 2px 0 0 var(--accent); }
+.chat-tree-actions { display: none; gap: 2px; margin-left: auto; flex-shrink: 0; }
+.chat-tree-node:hover .chat-tree-actions { display: inline-flex; }
+.chat-tree-actions span { cursor: pointer; padding: 0 3px; font-size: 0.75rem; opacity: 0.75; }
+.chat-tree-actions span:hover { opacity: 1; }
+.chat-files-body.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.chat-files-progress { font-size: 0.72rem; color: var(--accent); padding: 4px 10px; }
+.chat-editor-header .btn-sm { white-space: nowrap; }
+.message-bubble.md { white-space: normal; }
+.no-anim .message { animation: none; }
+.message-bubble.md pre { white-space: pre; }
+.message-bubble > div:first-child { min-width: 0; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="chat-container">
-    <!-- Chat Session Sidebar -->
+    <!-- Hermes-Sessions (wie in der Hermes-Desktop-App) -->
     <div class="chat-sidebar" id="chat-sidebar">
         <div class="chat-sidebar-header">
             <button class="chat-sidebar-collapse-btn" onclick="toggleSessionSidebar()" id="chat-sidebar-toggle" title="Session-Liste ein-/ausklappen">‹</button>
             <h2>{{ t('chat.session.title') }}</h2>
-            <button class="btn-new-chat" onclick="newChat()" title="{{ t('chat.session.new') }}">+</button>
+            <div class="chat-sidebar-tools">
+                <button class="icon-btn" onclick="loadSessions()" title="Sessions neu laden">⟳</button>
+                <button class="btn-new-chat" onclick="newSession()" title="{{ t('chat.session.new') }}">+</button>
+            </div>
         </div>
         <div class="chat-search">
-            <input type="text" id="chat-search-input" placeholder="{{ t('chat.session.search') }}" oninput="filterChats(this.value)">
+            <input type="text" id="chat-search-input" placeholder="{{ t('chat.session.search') }}" oninput="renderSessionList()">
         </div>
-        <div class="chat-list" id="chat-list"></div>
+        <label class="chat-list-filter" title="Zeigt auch Cron-, Webhook-, Subagent- und archivierte Sessions">
+            <input type="checkbox" id="chat-show-all" onchange="loadSessions()"> Alle Sessions (inkl. Cron &amp; Subagents)
+        </label>
+        <div class="chat-list" id="chat-list">
+            <div class="chat-files-empty">Lade Hermes-Sessions …</div>
+        </div>
     </div>
 
     <!-- Chat Area -->
     <div class="chat-area" id="chat-area">
         <div class="chat-area-header">
-            <h3 id="chat-area-title">{{ t('chat.title') }} · {{ agent_name }} 💬</h3>
+            <h3 id="chat-area-title">{{ t('chat.title') }} · {{ agent_name }}</h3>
+            <span class="chat-session-meta" id="chat-session-meta"></span>
+            <button class="chat-header-btn hidden" id="chat-rename-btn" onclick="renameCurrentSession()" title="{{ t('chat.session.rename') }}">✎</button>
+            <button class="chat-header-btn hidden" id="chat-copyid-btn" onclick="copySessionResume()" title="Befehl zum Fortsetzen im Terminal kopieren">⌘ Resume</button>
+            <button class="chat-header-btn danger hidden" id="chat-delete-btn" onclick="deleteCurrentSession()" title="Session löschen">🗑</button>
         </div>
 
-        <!-- Empty State -->
+        <!-- Empty State (neue Session) -->
         <div class="chat-empty" id="chat-empty">
             <div class="chat-empty-icon">💬</div>
-            <h2>{{ t('greeting.afternoon') }}, {{ user_name }}! </h2>
+            <h2><span id="chat-greeting">{{ t('greeting.afternoon') }}</span>, {{ user_name }}!</h2>
             <p>{{ t('chat.welcome.intro')|replace('%agent%', agent_name) }}</p>
             <div class="chat-empty-actions">
-                <button class="chat-empty-btn" onclick="quickPrompt('{{ t('chat.welcome.action.wiki_prompt') }}')">
+                <button class="chat-empty-btn" onclick="quickPrompt({{ t('chat.welcome.action.wiki_prompt')|tojson|forceescape }})">
                     <span class="action-icon">📚</span>
                     <div>
                         <strong>{{ t('chat.welcome.action.wiki_title') }}</strong>
                         <div style="font-size:0.8rem;color:var(--text-dim)">{{ t('chat.welcome.action.wiki_sub') }}</div>
                     </div>
                 </button>
-                <button class="chat-empty-btn" onclick="quickPrompt('{{ t('chat.welcome.action.activity_prompt') }}')">
+                <button class="chat-empty-btn" onclick="quickPrompt({{ t('chat.welcome.action.activity_prompt')|tojson|forceescape }})">
                     <span class="action-icon">⚡</span>
                     <div>
                         <strong>{{ t('chat.welcome.action.activity_title') }}</strong>
                         <div style="font-size:0.8rem;color:var(--text-dim)">{{ t('chat.welcome.action.activity_sub') }}</div>
                     </div>
                 </button>
-                <button class="chat-empty-btn" onclick="quickPrompt('{{ t('chat.welcome.action.help_prompt') }}')">
+                <button class="chat-empty-btn" onclick="quickPrompt({{ t('chat.welcome.action.help_prompt')|tojson|forceescape }})">
                     <span class="action-icon">✨</span>
                     <div>
                         <strong>{{ t('chat.welcome.action.help_title') }}</strong>
                         <div style="font-size:0.8rem;color:var(--text-dim)">{{ t('chat.welcome.action.help_sub') }}</div>
                     </div>
                 </button>
-                <button class="chat-empty-btn" onclick="startEmptyChat()">
-                    <span class="action-icon">📝</span>
-                    <div>
-                        <strong>{{ t('chat.welcome.action.empty_title') }}</strong>
-                        <div style="font-size:0.8rem;color:var(--text-dim)">{{ t('chat.welcome.action.empty_sub') }}</div>
-                    </div>
-                </button>
             </div>
         </div>
 
         <!-- Messages -->
-        <div class="chat-messages hidden" id="chat-messages">
-            <div class="typing-indicator" id="typing-indicator">
-                <div class="typing-dots"><span></span><span></span><span></span></div>
-                <span>{{ agent_name }} schreibt...</span>
-            </div>
+        <div class="chat-messages hidden" id="chat-messages"></div>
+        <div class="typing-indicator" id="typing-indicator" style="margin: 0 20px 10px;">
+            <div class="typing-dots"><span></span><span></span><span></span></div>
+            <span>{{ agent_name }} arbeitet … <span class="typing-elapsed" id="typing-elapsed"></span></span>
         </div>
 
-        <!-- Schwebende Scroll-Buttons (oben/unten) — erscheinen nur wenn
-             der Verlauf scrollbar ist; jeder Button blendet sich am
-             jeweiligen Rand einzeln aus. Liegt im .chat-area-Container
-             damit das absolute Positioning relativ zu diesem greift. -->
         <div class="chat-scroll-fab" id="chat-scroll-fab" style="display:none;">
             <button type="button" id="chat-scroll-top" title="{{ t('chat.scroll.top') }}"
                     aria-label="{{ t('chat.scroll.top') }}" onclick="chatScrollTo('top')">↑</button>
@@ -659,11 +771,11 @@ body[data-page="chat"] .footer {
                     aria-label="{{ t('chat.scroll.bottom') }}" onclick="chatScrollTo('bottom')">↓</button>
         </div>
 
-        <!-- Input Section -->
-        <div class="chat-input-section hidden" id="chat-input-section">
+        <!-- Input Section (immer sichtbar: ohne aktive Session startet Senden eine neue) -->
+        <div class="chat-input-section" id="chat-input-section">
             <div class="chat-input-box">
                 <textarea class="chat-textarea" id="chat-textarea"
-                    placeholder="{{ t('chat.placeholder') }}"
+                    placeholder="{{ t('chat.placeholder') }}  (Enter = senden, Shift+Enter = neue Zeile, /new = neue Session)"
                     rows="1"
                     oninput="autoResize(this)"
                     onkeydown="handleKeyDown(event)"></textarea>
@@ -683,14 +795,12 @@ body[data-page="chat"] .footer {
                         <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                     </div>
                     <div class="chat-tools-right">
-                        <span class="shared-folder-status" id="shared-folder-status"></span>
+                        <span class="shared-folder-status" id="shared-folder-status" title="Arbeitsordner: Hermes startet neue Sessions in diesem Ordner"></span>
                         <button class="send-btn" id="send-btn" onclick="handleSendOrStop()" title="{{ t('chat.button.send') }}" aria-label="{{ t('chat.button.send') }}">
-                            <!-- Idle: Pfeil hoch (Senden) -->
                             <svg class="send-icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <line x1="12" y1="19" x2="12" y2="5"/>
                                 <polyline points="5 12 12 5 19 12"/>
                             </svg>
-                            <!-- Sending: Quadrat (Stop) -->
                             <svg class="send-icon-stop" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                                 <rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/>
                             </svg>
@@ -700,7 +810,7 @@ body[data-page="chat"] .footer {
                 <!-- Datei-Vorschau -->
                 <div class="file-preview-area hidden" id="file-preview-area">
                     <div class="file-preview-header">
-                        <span>📎 Angehängte Dateien</span>
+                        <span>📎 Anhänge (werden in den Austausch-Ordner hochgeladen)</span>
                         <button class="btn-clear-files" onclick="clearFiles()">✕ Entfernen</button>
                     </div>
                     <div class="file-preview-list" id="file-preview-list"></div>
@@ -712,54 +822,62 @@ body[data-page="chat"] .footer {
     <!-- Splitter (drag-bar zwischen Chat und Editor) -->
     <div class="chat-splitter" id="chat-splitter" title="Ziehen zum Verschieben"></div>
 
-    <!-- Code-Editor (4. Spalte, öffnet bei Klick auf Datei im Tree) -->
+    <!-- Code-Editor (öffnet bei Klick auf Datei im Tree) -->
     <div class="chat-editor-col" id="chat-editor-col">
         <div class="chat-editor-header">
             <span class="chat-editor-title" id="chat-editor-title">—</span>
             <span class="chat-editor-path" id="chat-editor-path"></span>
-            <button class="btn-sm btn-sm-primary" id="chat-editor-save-btn" onclick="saveEditorFile()" disabled>💾 Speichern</button>
+            <button class="btn-sm btn-sm-secondary" id="chat-editor-reload-btn" onclick="reloadEditorFile()" title="Datei neu laden">⟳</button>
+            <button class="btn-sm btn-sm-secondary" id="chat-editor-insert-btn" onclick="insertEditorPathIntoChat()" title="Pfad in die Nachricht einfügen">＠</button>
+            <button class="btn-sm btn-sm-primary" id="chat-editor-save-btn" onclick="saveEditorFile()" title="Speichern (Strg/Cmd+S)" disabled>💾 Speichern</button>
             <button class="btn-sm btn-sm-secondary" onclick="closeEditor()" title="Editor schließen">✕</button>
         </div>
         <div class="chat-editor-body">
             <div id="monaco-host"></div>
-            <!-- Bild-/PDF-Vorschau (eingeblendet statt Monaco bei
-                 nicht-editierbaren Binärdateien). -->
             <div id="media-host" style="display:none; position:absolute; inset:0; overflow:auto; background:var(--bg-primary, #0f1115); text-align:center;"></div>
         </div>
         <div class="chat-editor-status" id="chat-editor-status">Bereit.</div>
     </div>
 
-    <!-- Datei-Tree (3. Spalte, ein-/ausklappbar) -->
+    <!-- Datei-Baum des Arbeitsordners -->
     <div class="chat-files-col" id="chat-files-col">
         <div class="chat-files-header">
             <button class="chat-files-toggle" onclick="toggleFilesCol()" title="Ein-/Ausklappen" id="chat-files-toggle-btn">›</button>
-            <span class="chat-files-title" id="chat-files-title">📂 Shared</span>
+            <span class="chat-files-title" id="chat-files-title">📂 Arbeitsordner</span>
             <button class="chat-files-toggle chat-files-refresh" onclick="refreshFileTree()" title="Aktualisieren">🔄</button>
         </div>
+        <div class="chat-files-toolbar">
+            <button onclick="treeNewFile()" title="Neue Datei im markierten Ordner">＋📄</button>
+            <button onclick="treeNewFolder()" title="Neuer Ordner im markierten Ordner">＋📁</button>
+            <button onclick="document.getElementById('tree-upload-files').click()" title="Dateien in den markierten Ordner hochladen">⬆ Dateien</button>
+            <button onclick="document.getElementById('tree-upload-dir').click()" title="Ordner hochladen">⬆ Ordner</button>
+            <button id="tree-hidden-btn" onclick="toggleHiddenFiles()" title="Versteckte Dateien (.*) anzeigen">.*</button>
+            <input type="file" id="tree-upload-files" multiple style="display:none;" onchange="treeUploadFromInput(this)">
+            <input type="file" id="tree-upload-dir" webkitdirectory directory multiple style="display:none;" onchange="treeUploadFromInput(this)">
+        </div>
+        <div class="chat-files-target" id="chat-files-target">Ziel: /</div>
+        <div class="chat-files-progress hidden" id="chat-files-progress"></div>
         <div class="chat-files-body" id="chat-files-body">
             <div class="chat-files-empty">Kein Ordner freigegeben.<br><span style="font-size:0.78rem;">📁 Button im Chat-Input öffnet Dialog.</span></div>
         </div>
     </div>
 </div>
 
-<!-- Monaco-Loader (lokal aus static/vendor) — url_for für HA-Ingress.
-     Der DOM-Patcher in base.html greift bei <script>-Tags zu spät
-     (Browser hat den initialen Pfad schon angefordert bevor der
-     MutationObserver feuert) → server-side url_for ist Pflicht. -->
+<!-- Monaco-Loader (lokal aus static/vendor) — url_for für HA-Ingress. -->
 <script src="{{ url_for('static', filename='vendor/monaco/vs/loader.js') }}" defer></script>
+<script src="{{ url_for('static', filename='portal/uploader.js') }}?v={{ portal_asset_version }}"></script>
 
 <!-- Drag & Drop Overlay -->
 <div class="drag-overlay" id="drag-overlay">
     <div class="drag-overlay-icon">📎</div>
-    <div class="drag-overlay-text">Dateien hier ablegen</div>
+    <div class="drag-overlay-text">Dateien hier ablegen, um sie an die Nachricht anzuhängen</div>
 </div>
 
-<!-- Shared Folder Picker (Server-side Browse, sandboxed auf Austausch-Ordner) -->
+<!-- Arbeitsordner wählen (Server-side Browse, sandboxed auf Austausch-Ordner) -->
 <div class="modal-overlay" id="picker-modal">
     <div class="modal-box" style="max-width:600px;">
-        <h3>📁 Ordner freigeben</h3>
+        <h3>📁 Arbeitsordner wählen</h3>
 
-        <!-- Tab-Umschalter: Server-Browse vs. Manueller Pfad -->
         <div class="picker-tabs">
             <button class="picker-tab active" id="picker-tab-browse"
                     onclick="pickerSwitchTab('browse')">📂 Auf der Hermes-VM</button>
@@ -767,18 +885,16 @@ body[data-page="chat"] .footer {
                     onclick="pickerSwitchTab('manual')">⌨️ Pfad eintragen (SMB/Mount)</button>
         </div>
 
-        <!-- Tab 1: Server-Browse -->
         <div class="picker-pane" id="picker-pane-browse">
             <p style="font-size:0.83rem; color:var(--text-dim); margin:8px 0 12px 0;">
                 Navigiere durch die Ordner auf der Hermes-VM (sandboxed auf den Austausch-Bereich).
-                Der Agent kann dort direkt lesen und schreiben — keine Kopie, kein Upload.
+                Neue Sessions starten in diesem Ordner, Hermes kann dort direkt lesen und schreiben.
             </p>
             <div id="picker-breadcrumb" style="display:flex; flex-wrap:wrap; gap:4px; font-size:0.82rem; padding:8px 10px; background:var(--bg-tertiary); border-radius:8px; margin-bottom:8px;"></div>
             <div id="picker-list" style="max-height:300px; overflow:auto; border:1px solid var(--border); border-radius:8px; padding:4px;"></div>
             <div id="picker-status" style="font-size:0.78rem; color:var(--text-secondary); margin-top:8px; min-height:1.2em;"></div>
         </div>
 
-        <!-- Tab 2: Manueller Pfad mit Hinweis-Box -->
         <div class="picker-pane" id="picker-pane-manual" style="display:none;">
             <details style="margin:8px 0 12px 0;">
                 <summary style="cursor:pointer; font-size:0.86rem; font-weight:600;">
@@ -789,7 +905,6 @@ body[data-page="chat"] .footer {
                     Hermes weitergeben. Du musst den Ordner als Netzwerk-Share bereitstellen, damit die
                     VM ihn mounten kann. Dann hat er auf der VM einen Pfad wie <code>/mnt/macshare</code>,
                     den du hier einträgst.</p>
-
                     <p><strong>3 typische Wege:</strong></p>
                     <ul style="margin:4px 0 8px 18px; padding:0;">
                         <li><strong>SMB (macOS):</strong> Systemeinstellungen → Allgemein → Freigabe → Dateifreigabe.<br>
@@ -806,7 +921,7 @@ body[data-page="chat"] .footer {
                 Pfad auf der Hermes-VM
             </label>
             <input type="text" id="picker-manual-input"
-                   placeholder="/mnt/macshare oder //rechner/freigabe"
+                   placeholder="/mnt/macshare"
                    style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg-primary); color:var(--text); font-size:0.9rem; box-sizing:border-box; font-family:var(--mono);">
             <div id="picker-manual-status" style="font-size:0.78rem; color:var(--text-secondary); margin-top:8px; min-height:1.2em;"></div>
         </div>
@@ -845,331 +960,659 @@ body[data-page="chat"] .footer {
 
 {% block extra_body %}
 <script>
-// --- Chat State ---
-var currentChatId = null;
-var chats = [];
-var messages = [];
+// =====================================================================
+//  Hermes Portal – Chat auf Basis der echten Hermes-Sessions (v1.4.1)
+// =====================================================================
+var AGENT_NAME = {{ agent_name|tojson }};
+var _T = (typeof window.t === 'function') ? window.t : function (k) { return k; };
+
+var state = {
+    sessionId: null,        // aktive Hermes-Session (null = neue Session)
+    sessions: [],
+    running: [],            // laufende Jobs (vom Server)
+    messages: [],
+    sessionMeta: null,
+    truncated: false,
+    job: null,              // laufender Job in DIESER Ansicht
+    pendingText: null,      // gesendete, noch nicht in state.db sichtbare Nachricht
+    localNotes: [],         // Fehler/Hinweise, die nur lokal angezeigt werden
+    sharedRoot: '',         // absoluter Pfad des Arbeitsordners
+};
 var pendingFiles = [];
 
-// --- Initialize ---
-document.addEventListener('DOMContentLoaded', function() {
-    loadChats();
+document.addEventListener('DOMContentLoaded', function () {
+    setGreeting();
     setupDragDrop();
     loadSharedFolder();
     refreshFileTree();
     initMonaco();
+    var fromHash = (location.hash.match(/session=([^&]+)/) || [])[1];
+    loadSessions().then(function () {
+        var sid = fromHash ? decodeURIComponent(fromHash) : null;
+        if (sid) selectSession(sid); else showEmptyState();
+    });
+    setInterval(function () { if (!document.hidden) loadSessions(true); }, 30000);
+    document.addEventListener('keydown', function (e) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 's' && document.getElementById('chat-editor-col').classList.contains('open')) {
+            e.preventDefault();
+            saveEditorFile();
+        }
+    });
 });
 
-function loadChats() {
-    fetch('/api/chat/list')
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            chats = data || [];
-            renderChatList();
-            if (chats.length > 0 && !currentChatId) {
-                selectChat(chats[0].id);
-            }
-        })
-        .catch(function(e) { console.error('Chats laden fehlgeschlagen:', e); });
+function setGreeting() {
+    var h = new Date().getHours();
+    var key = h < 5 ? 'greeting.night' : h < 11 ? 'greeting.morning' : h < 18 ? 'greeting.afternoon' : 'greeting.evening';
+    var el = document.getElementById('chat-greeting');
+    if (el && _T(key) !== key) el.textContent = _T(key);
 }
 
-function renderChatList() {
+function api(url, opts) {
+    return fetch(url, opts || { cache: 'no-store' }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+            if (!r.ok) {
+                var err = new Error(d.error || ('HTTP ' + r.status));
+                err.status = r.status; err.body = d;
+                throw err;
+            }
+            return d;
+        });
+    });
+}
+
+function postJson(url, body) {
+    return api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+}
+
+// ---------------------------------------------------------------------
+//  Sessions (Seitenleiste)
+// ---------------------------------------------------------------------
+function loadSessions(silent) {
+    var all = document.getElementById('chat-show-all').checked ? '1' : '0';
+    return api('/api/chat/sessions?all=' + all)
+        .then(function (d) {
+            state.sessions = d.sessions || [];
+            state.running = d.running || [];
+            renderSessionList();
+        })
+        .catch(function (e) {
+            state.sessions = [];
+            if (!silent) {
+                document.getElementById('chat-list').innerHTML =
+                    '<div class="chat-list-error">⚠️ ' + escapeHtml(e.message) +
+                    '<br><br><span style="color:var(--text-dim)">Prüfe in Settings → App den Pfad <code>hermes_home</code> ' +
+                    'und die Verbindung zur Hermes-VM.</span></div>';
+            }
+        });
+}
+
+function sessionTitle(s) {
+    if (s.title) return s.title;
+    if (s.preview) return s.preview.replace(/\s+/g, ' ').slice(0, 60);
+    return s.id;
+}
+
+function isRunning(sid) {
+    if (state.job && state.job.session_id === sid && state.job.status === 'running') return true;
+    return state.running.some(function (j) { return j.session_id === sid; });
+}
+
+function dayGroup(ts) {
+    if (!ts) return 'Älter';
+    var d = new Date(ts * 1000), now = new Date();
+    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+    if (ts >= start) return 'Heute';
+    if (ts >= start - 86400) return 'Gestern';
+    if (ts >= start - 6 * 86400) return 'Letzte 7 Tage';
+    if (ts >= start - 29 * 86400) return 'Letzte 30 Tage';
+    return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function renderSessionList() {
     var el = document.getElementById('chat-list');
     if (!el) return;
-    if (chats.length === 0) {
-        var _Tc = (typeof window.t === 'function') ? window.t : function(k){ return k; };
-        el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-dim);font-size:0.82rem;">' +
-            escapeHtml(_Tc('chat.session.empty_line1')) + '<br>' +
-            escapeHtml(_Tc('chat.session.empty_line2')) + '</div>';
+    var q = (document.getElementById('chat-search-input').value || '').toLowerCase();
+    var list = state.sessions.filter(function (s) {
+        if (!q) return true;
+        return (sessionTitle(s) + ' ' + (s.preview || '') + ' ' + s.id).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!list.length) {
+        el.innerHTML = '<div class="chat-files-empty">' + (q ? 'Keine Treffer.' :
+            escapeHtml(_T('chat.session.empty_line1')) + '<br>' + escapeHtml(_T('chat.session.empty_line2'))) + '</div>';
         return;
     }
-    var _Tr = (typeof window.t === 'function') ? window.t : function(k){ return k; };
-    el.innerHTML = chats.map(function(c) {
-        var active = c.id === currentChatId ? ' active' : '';
-        var renameBtn = '<span class="chat-rename-btn" onclick="event.stopPropagation();renameChat(' + c.id + ')" title="' +
-            escapeHtml(_Tr('chat.session.rename')) + '">✎</span>';
-        var delBtn = '<span class="chat-del-btn" onclick="event.stopPropagation();deleteChat(' + c.id + ')" title="' +
-            escapeHtml(_Tr('chat.session.delete_confirm')) + '">×</span>';
-        return '<div class="chat-list-item' + active + '" onclick="selectChat(' + c.id + ')">' +
-            '<span class="chat-list-title">' + escapeHtml(c.title || 'Neuer Chat') + '</span>' +
-            '<span class="chat-list-preview">' + escapeHtml(c.preview || '') + '</span>' +
-            '<span class="chat-list-time">' + formatTime(c.updated) + '</span>' +
-            '<span class="chat-list-actions">' + renameBtn + delBtn + '</span>' +
-            '</div>';
-    }).join('');
-}
-
-// Session umbenennen — prompt() mit aktuellem Titel, POST /api/chat/rename.
-function renameChat(chatId) {
-    var _Tc = (typeof window.t === 'function') ? window.t : function(k){ return k; };
-    var current = (chats.find(function(c){ return c.id === chatId; }) || {}).title || '';
-    var name = prompt(_Tc('chat.session.rename_prompt'), current);
-    if (name === null) return;          // Abbrechen
-    name = name.trim();
-    if (!name || name === current) return;
-    fetch('/api/chat/rename', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, title: name }),
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-        if (d.status === 'ok') {
-            var ch = chats.find(function(c){ return c.id === chatId; });
-            if (ch) ch.title = name;
-            if (chatId === currentChatId) {
-                var areaTitle = document.getElementById('chat-area-title');
-                if (areaTitle) areaTitle.textContent = name;
-            }
-            renderChatList();
-        } else {
-            alert(d.error || 'Rename failed');
+    var html = '', lastGroup = null;
+    list.forEach(function (s) {
+        var ts = s.last_active || s.started_at;
+        var group = dayGroup(ts);
+        if (group !== lastGroup) {
+            html += '<div class="chat-list-group">' + escapeHtml(group) + '</div>';
+            lastGroup = group;
         }
-    })
-    .catch(function(e) { alert('Rename failed: ' + (e.message || e)); });
+        var active = s.id === state.sessionId ? ' active' : '';
+        var meta = [];
+        if (isRunning(s.id)) meta.push('<span class="running-dot" title="Antwort läuft"></span>');
+        meta.push('<span>' + escapeHtml(formatTs(ts, true)) + '</span>');
+        if (s.message_count) meta.push('<span>' + s.message_count + ' Nachr.</span>');
+        if (s.source && s.source !== 'cli') meta.push('<span class="badge">' + escapeHtml(s.source) + '</span>');
+        if (s.pinned) meta.push('<span title="angepinnt">📌</span>');
+        html += '<div class="chat-list-item' + active + '" data-sid="' + escapeAttr(s.id) + '" title="' + escapeAttr(s.id) + '">' +
+            '<span class="chat-list-title">' + escapeHtml(sessionTitle(s)) + '</span>' +
+            (s.title && s.preview ? '<span class="chat-list-preview">' + escapeHtml(s.preview.replace(/\s+/g, ' ')) + '</span>' : '') +
+            '<span class="chat-list-meta">' + meta.join('') + '</span>' +
+            '<span class="chat-list-actions">' +
+                '<span class="chat-rename-btn" data-act="rename" title="' + escapeAttr(_T('chat.session.rename')) + '">✎</span>' +
+                '<span class="chat-del-btn" data-act="delete" title="Session löschen">×</span>' +
+            '</span></div>';
+    });
+    el.innerHTML = html;
+    el.querySelectorAll('.chat-list-item').forEach(function (item) {
+        item.addEventListener('click', function (ev) {
+            var sid = item.getAttribute('data-sid');
+            var act = ev.target.getAttribute && ev.target.getAttribute('data-act');
+            if (act === 'rename') { ev.stopPropagation(); renameSession(sid); return; }
+            if (act === 'delete') { ev.stopPropagation(); deleteSession(sid); return; }
+            selectSession(sid);
+        });
+    });
 }
 
-function selectChat(id) {
-    currentChatId = id;
-    var emptyEl = document.getElementById('chat-empty');
-    var msgsEl = document.getElementById('chat-messages');
-    var inputEl = document.getElementById('chat-input-section');
-    if (emptyEl) emptyEl.style.display = 'none';
-    if (msgsEl) msgsEl.classList.remove('hidden');
-    if (inputEl) inputEl.classList.remove('hidden');
+function findSession(sid) {
+    return state.sessions.find(function (s) { return s.id === sid; }) || null;
+}
 
-    var chat = chats.find(function(c) { return c.id === id; });
-    if (chat) {
-        document.getElementById('chat-area-title').textContent = chat.title || 'Chat mit {{ agent_name }} ';
+function updateHeader() {
+    var titleEl = document.getElementById('chat-area-title');
+    var metaEl = document.getElementById('chat-session-meta');
+    var s = state.sessionMeta || findSession(state.sessionId);
+    ['chat-rename-btn', 'chat-delete-btn', 'chat-copyid-btn'].forEach(function (id) {
+        document.getElementById(id).classList.toggle('hidden', !state.sessionId);
+    });
+    if (!state.sessionId) {
+        titleEl.textContent = (state.pendingText ? 'Neue Session' : _T('chat.title') + ' · ' + AGENT_NAME);
+        metaEl.textContent = state.sharedRoot ? '📂 ' + state.sharedRoot : '';
+        return;
     }
-
-    renderChatList();
-    // FAB sofort sichtbar machen, sobald die Session aktiv ist — auch
-    // bevor die Messages geladen sind. updateScrollFab macht das anhand
-    // der .hidden-Klasse von chat-messages, die wir oben grade entfernt
-    // haben, also greift es jetzt.
-    updateScrollFab();
-
-    fetch('/api/chat/messages?chat_id=' + id)
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            messages = data || [];
-            renderMessages();
-        })
-        .catch(function(e) { console.error('Messages laden fehlgeschlagen:', e); });
+    titleEl.textContent = s ? sessionTitle(s) : state.sessionId;
+    var parts = [];
+    if (s && s.model) parts.push(s.model);
+    if (s && s.cwd) parts.push('📂 ' + s.cwd);
+    metaEl.textContent = parts.join(' · ');
+    metaEl.title = state.sessionId;
 }
 
-function renderMessages() {
+function showEmptyState() {
+    state.sessionId = null;
+    state.messages = [];
+    state.sessionMeta = null;
+    state.localNotes = [];
+    history.replaceState(null, '', location.pathname + location.search);
+    document.getElementById('chat-empty').style.display = '';
+    document.getElementById('chat-messages').classList.add('hidden');
+    updateHeader();
+    renderSessionList();
+    updateTyping();
+    updateScrollFab();
+}
+
+function newSession() {
+    if (state.job && state.job.status === 'running' && !state.job.session_id) {
+        if (!confirm('Die neue Session läuft noch. Trotzdem eine weitere starten?')) return;
+    }
+    detachJob();
+    showEmptyState();
+    document.getElementById('chat-textarea').focus();
+}
+
+function selectSession(sid) {
+    if (state.sessionId !== sid) {
+        detachJob();
+        state.localNotes = [];
+        state.pendingText = null;
+    }
+    state.sessionId = sid;
+    history.replaceState(null, '', '#session=' + encodeURIComponent(sid));
+    document.getElementById('chat-empty').style.display = 'none';
+    document.getElementById('chat-messages').classList.remove('hidden');
+    updateHeader();
+    renderSessionList();
+    return loadMessages(false);
+}
+
+function loadMessages(silent) {
+    var sid = state.sessionId;
+    if (!sid) return Promise.resolve();
+    var el = document.getElementById('chat-messages');
+    if (!silent) el.innerHTML = '<div class="chat-files-empty">Lade Verlauf …</div>';
+    return api('/api/chat/sessions/' + encodeURIComponent(sid) + '/messages')
+        .then(function (d) {
+            if (state.sessionId !== sid) return;
+            var prevCount = state.messages.length;
+            state.messages = d.messages || [];
+            state.sessionMeta = d.session || null;
+            state.truncated = !!d.truncated;
+            // Wurde die Seite neu geladen, während Hermes noch antwortet? → Job übernehmen
+            if (d.running_job && (!state.job || state.job.job_id !== d.running_job.job_id)) {
+                attachJob(d.running_job);
+            }
+            if (state.pendingText && lastUserMessageMatches(state.pendingText)) state.pendingText = null;
+            updateHeader();
+            if (!silent || state.messages.length !== prevCount) renderMessages(!silent);
+        })
+        .catch(function (e) {
+            if (state.sessionId !== sid) return;
+            if (!silent) el.innerHTML = '<div class="chat-list-error">⚠️ ' + escapeHtml(e.message) + '</div>';
+        });
+}
+
+function lastUserMessageMatches(text) {
+    for (var i = state.messages.length - 1; i >= 0; i--) {
+        if (state.messages[i].role === 'user') {
+            var a = (state.messages[i].content || '').trim(), b = (text || '').trim();
+            return a === b || a.indexOf(b.slice(0, 80)) >= 0;
+        }
+    }
+    return false;
+}
+
+function renameSession(sid) {
+    var s = findSession(sid) || {};
+    var name = prompt(_T('chat.session.rename_prompt'), s.title || '');
+    if (name === null) return;
+    name = name.trim();
+    if (!name || name === s.title) return;
+    postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/rename', { title: name })
+        .then(function () {
+            if (s) s.title = name;
+            if (state.sessionMeta && state.sessionMeta.id === sid) state.sessionMeta.title = name;
+            renderSessionList();
+            updateHeader();
+        })
+        .catch(function (e) { alert('Umbenennen fehlgeschlagen: ' + e.message); });
+}
+
+function deleteSession(sid) {
+    var s = findSession(sid) || { id: sid };
+    if (!confirm('Session „' + sessionTitle(s) + '“ in Hermes endgültig löschen?\n\nDer Verlauf ist danach auch in der Hermes-CLI und Desktop-App weg.')) return;
+    postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/delete', {})
+        .then(function () {
+            if (state.sessionId === sid) showEmptyState();
+            loadSessions();
+        })
+        .catch(function (e) { alert('Löschen fehlgeschlagen: ' + e.message); });
+}
+
+function renameCurrentSession() { if (state.sessionId) renameSession(state.sessionId); }
+function deleteCurrentSession() { if (state.sessionId) deleteSession(state.sessionId); }
+function copySessionResume() {
+    if (!state.sessionId) return;
+    copyText('hermes --resume ' + state.sessionId);
+    flashStatus('Befehl kopiert: hermes --resume ' + state.sessionId);
+}
+
+// ---------------------------------------------------------------------
+//  Nachrichten rendern
+// ---------------------------------------------------------------------
+function renderMessages(forceScroll) {
     var el = document.getElementById('chat-messages');
     if (!el) return;
-    var typing = document.getElementById('typing-indicator');
+    var nearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 120;
+    // Live-Aktualisierungen nicht jedes Mal komplett „einfliegen" lassen
+    el.classList.toggle('no-anim', !forceScroll);
     el.innerHTML = '';
-
-    if (messages.length === 0) {
-        var _Tm = (typeof window.t === 'function') ? window.t : function(k){ return k; };
-        el.innerHTML = '<div style="text-align:center;color:var(--text-dim);padding:40px;font-size:0.9rem;">' +
-            escapeHtml(_Tm('chat.empty')) + '</div>';
-    } else {
-        messages.forEach(function(m) {
-            var bubble = document.createElement('div');
-            bubble.className = 'message ' + (m.role === 'user' ? 'user' : 'bot');
-            bubble.innerHTML =
-                '<div class="message-avatar">' + (m.role === 'user' ? '👤' : '🤖') + '</div>' +
-                '<div>' +
-                    '<div class="message-bubble">' + formatMessage(m.content) + '</div>' +
-                    '<div class="message-time">' + formatTime(m.created) + '</div>' +
-                '</div>';
-            el.appendChild(bubble);
-        });
+    if (state.truncated) {
+        el.insertAdjacentHTML('beforeend', '<div class="chat-truncated">… ältere Nachrichten ausgeblendet</div>');
     }
-    el.appendChild(typing);
-    scrollToBottom();
+    var activity = [];
+    function flushActivity() {
+        if (!activity.length) return;
+        el.appendChild(renderActivity(activity));
+        activity = [];
+    }
+    state.messages.forEach(function (m) {
+        if (m.role === 'user') {
+            flushActivity();
+            el.appendChild(renderBubble('user', m.content, m.timestamp));
+        } else if (m.role === 'assistant') {
+            if ((m.content || '').trim() || m.reasoning) {
+                flushActivity();
+                el.appendChild(renderBubble('bot', m.content, m.timestamp, m.reasoning));
+            }
+            (m.tool_calls || []).forEach(function (c) { activity.push({ kind: 'call', name: c.name, text: c.args }); });
+        } else if (m.role === 'tool') {
+            activity.push({ kind: 'result', name: m.tool_name || 'Ergebnis', text: m.content });
+        }
+    });
+    flushActivity();
+    if (state.pendingText) {
+        el.appendChild(renderBubble('user', state.pendingText, Date.now() / 1000));
+    }
+    state.localNotes.forEach(function (n) {
+        var b = renderBubble('bot', n.text, n.ts);
+        b.classList.add('local');
+        el.appendChild(b);
+    });
+    if (!el.children.length) {
+        el.innerHTML = '<div style="text-align:center;color:var(--text-dim);padding:40px;font-size:0.9rem;">' +
+            escapeHtml(_T('chat.empty')) + '</div>';
+    }
+    if (forceScroll || nearBottom) scrollToBottom();
+    updateScrollFab();
 }
 
-function formatMessage(text) {
-    var html = escapeHtml(text);
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    html = html.replace(/`(.+?)`/g, '<code>$1</code>');
-    html = html.replace(/\n/g, '<br>');
+function renderBubble(role, text, ts, reasoning) {
+    var wrap = document.createElement('div');
+    wrap.className = 'message ' + role;
+    var bubble = document.createElement('div');
+    bubble.className = 'message-bubble md';
+    var html = '';
+    if (reasoning) {
+        html += '<details class="reasoning-block"><summary>💭 Gedankengang</summary><pre>' +
+            escapeHtml(reasoning) + '</pre></details>';
+    }
+    html += renderMarkdown(text || '');
+    bubble.innerHTML = html;
+    if (role === 'bot' && text) {
+        var cb = document.createElement('button');
+        cb.className = 'copy-btn';
+        cb.textContent = '⧉';
+        cb.title = 'Antwort kopieren';
+        cb.onclick = function (ev) { ev.stopPropagation(); copyText(text); cb.textContent = '✓'; setTimeout(function () { cb.textContent = '⧉'; }, 1200); };
+        bubble.appendChild(cb);
+    }
+    wireBubble(bubble);
+    var avatar = '<div class="message-avatar">' + (role === 'user' ? '👤' : '🤖') + '</div>';
+    wrap.innerHTML = avatar;
+    var col = document.createElement('div');
+    col.style.minWidth = '0';
+    col.appendChild(bubble);
+    var time = document.createElement('div');
+    time.className = 'message-time';
+    time.textContent = formatTs(ts);
+    col.appendChild(time);
+    wrap.appendChild(col);
+    return wrap;
+}
+
+function renderActivity(items) {
+    var wrap = document.createElement('div');
+    wrap.className = 'message activity';
+    var calls = items.filter(function (i) { return i.kind === 'call'; });
+    var names = [];
+    calls.forEach(function (c) { if (names.indexOf(c.name) < 0) names.push(c.name); });
+    var det = document.createElement('details');
+    det.className = 'activity-block';
+    det.innerHTML = '<summary>⚙️ ' + (calls.length || items.length) + ' Tool-Aufruf' +
+        ((calls.length || items.length) === 1 ? '' : 'e') +
+        (names.length ? ' · ' + escapeHtml(names.slice(0, 6).join(', ')) + (names.length > 6 ? ' …' : '') : '') +
+        '</summary>';
+    items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'activity-item';
+        var txt = it.text || '';
+        if (it.kind === 'call') {
+            try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch (e) { /* roher Text */ }
+        }
+        row.innerHTML = (it.kind === 'call' ? '🔧 <span class="tool-name">' : '↳ <span class="tool-name">') +
+            escapeHtml(it.name) + '</span>' + (it.kind === 'result' ? ' <span>Ergebnis</span>' : '') +
+            (txt ? '<pre>' + escapeHtml(txt) + '</pre>' : '');
+        det.appendChild(row);
+    });
+    wrap.appendChild(det);
+    return wrap;
+}
+
+// --- Mini-Markdown (sicher: alles wird zuerst escaped) ------------------
+function renderMarkdown(src) {
+    var blocks = [];
+    src = String(src).replace(/\r\n/g, '\n');
+    src = src.replace(/```([\w.+#-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g, function (_, lang, code) {
+        blocks.push({ lang: lang, code: code.replace(/\n$/, '') });
+        return '\n@@CODEBLOCK' + (blocks.length - 1) + '@@\n';
+    });
+    var lines = src.split('\n');
+    var out = [], para = [], listType = null, inTable = false, quote = [];
+
+    function closePara() { if (para.length) { out.push('<p>' + para.map(inlineMd).join('<br>') + '</p>'); para = []; } }
+    function closeList() { if (listType) { out.push('</' + listType + '>'); listType = null; } }
+    function closeTable() { if (inTable) { out.push('</tbody></table>'); inTable = false; } }
+    function closeQuote() { if (quote.length) { out.push('<blockquote>' + quote.map(inlineMd).join('<br>') + '</blockquote>'); quote = []; } }
+    function closeAll() { closePara(); closeList(); closeTable(); closeQuote(); }
+    function cells(row) { return row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|'); }
+
+    for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        var cm = line.match(/^@@CODEBLOCK(\d+)@@$/);
+        if (cm) {
+            closeAll();
+            var b = blocks[+cm[1]];
+            out.push('<div class="code-wrap">' + (b.lang ? '<span class="code-lang">' + escapeHtml(b.lang) + '</span>' : '') +
+                '<button class="copy-btn" data-copy="' + (+cm[1]) + '">⧉</button><pre><code>' +
+                escapeHtml(b.code) + '</code></pre></div>');
+            continue;
+        }
+        if (/^\s*$/.test(line)) { closeAll(); continue; }
+        var h = line.match(/^(#{1,6})\s+(.*)$/);
+        if (h) { closeAll(); var lvl = Math.min(4, h[1].length); out.push('<h' + lvl + '>' + inlineMd(h[2]) + '</h' + lvl + '>'); continue; }
+        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { closeAll(); out.push('<hr>'); continue; }
+        if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1]) && !inTable) {
+            closeAll();
+            out.push('<table><thead><tr>' + cells(line).map(function (c) { return '<th>' + inlineMd(c.trim()) + '</th>'; }).join('') + '</tr></thead><tbody>');
+            inTable = true; i++;
+            continue;
+        }
+        if (inTable && /^\s*\|.*\|\s*$/.test(line)) {
+            out.push('<tr>' + cells(line).map(function (c) { return '<td>' + inlineMd(c.trim()) + '</td>'; }).join('') + '</tr>');
+            continue;
+        }
+        closeTable();
+        var q = line.match(/^\s*>\s?(.*)$/);
+        if (q) { closePara(); closeList(); quote.push(q[1]); continue; }
+        closeQuote();
+        var li = line.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+        if (li) {
+            closePara();
+            var type = /\d/.test(li[1]) ? 'ol' : 'ul';
+            if (listType !== type) { closeList(); out.push('<' + type + '>'); listType = type; }
+            var task = li[2].match(/^\[([ xX])\]\s+(.*)$/);
+            out.push('<li>' + (task ? (task[1] === ' ' ? '☐ ' : '☑ ') + inlineMd(task[2]) : inlineMd(li[2])) + '</li>');
+            continue;
+        }
+        if (listType && /^\s{2,}\S/.test(line)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, '<br>' + inlineMd(line.trim()) + '</li>'); continue; }
+        closeList();
+        para.push(line);
+    }
+    closeAll();
+    var html = out.join('');
+    html = html.replace(/data-copy="(\d+)"/g, function (_, n) { return 'data-copy-text="' + escapeAttr(blocks[+n].code) + '"'; });
     return html;
 }
 
+function inlineMd(text) {
+    var codes = [];
+    var s = escapeHtml(text).replace(/`([^`]+)`/g, function (_, c) {
+        codes.push(c);
+        return '@@IC' + (codes.length - 1) + '@@';
+    });
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = linkFilePaths(s);
+    s = s.replace(/@@IC(\d+)@@/g, function (_, n) {
+        var c = codes[+n];
+        var rel = relPathForAbs(unescapeHtml(c));
+        if (rel !== null) return '<a class="file-link" data-path="' + escapeAttr(rel) + '"><code>' + c + '</code></a>';
+        return '<code>' + c + '</code>';
+    });
+    return s;
+}
+
+// Absolute Pfade im Arbeitsordner werden klickbar → öffnen im Editor
+function relPathForAbs(p) {
+    var root = (state.sharedRoot || '').replace(/\/+$/, '');
+    if (!root || !p) return null;
+    p = p.trim().replace(/[.,:;]+$/, '');
+    if (p === root) return '';
+    if (p.indexOf(root + '/') === 0) return p.slice(root.length + 1);
+    return null;
+}
+
+function linkFilePaths(html) {
+    var root = (state.sharedRoot || '').replace(/\/+$/, '');
+    if (!root || root === '/') return html;
+    return html.replace(/(^|[\s(>])(\/[^\s<>"'`()]+)/g, function (m, pre, path) {
+        var rel = relPathForAbs(unescapeHtml(path));
+        if (rel === null || rel === '') return m;
+        return pre + '<a class="file-link" data-path="' + escapeAttr(rel) + '">' + path + '</a>';
+    });
+}
+
+function wireBubble(bubble) {
+    bubble.querySelectorAll('.copy-btn[data-copy-text]').forEach(function (btn) {
+        btn.onclick = function (ev) {
+            ev.stopPropagation();
+            copyText(btn.getAttribute('data-copy-text'));
+            btn.textContent = '✓';
+            setTimeout(function () { btn.textContent = '⧉'; }, 1200);
+        };
+    });
+    bubble.querySelectorAll('a.file-link').forEach(function (a) {
+        a.onclick = function (ev) { ev.preventDefault(); openEditorForPath(a.getAttribute('data-path')); };
+        a.title = 'Im Editor öffnen';
+    });
+}
+
 function escapeHtml(str) {
-    if (!str) return '';
-    var div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function escapeAttr(str) { return escapeHtml(str).replace(/\n/g, '&#10;'); }
+function unescapeHtml(str) {
+    return String(str).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
 
-function formatTime(iso) {
-    if (!iso) return '';
-    try {
-        var d = new Date(iso);
-        var pad = function(n) { return n < 10 ? '0' + n : n; };
-        return pad(d.getHours()) + ':' + pad(d.getMinutes());
-    } catch(e) { return ''; }
+function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).catch(function () { legacyCopy(text); });
+    } else {
+        legacyCopy(text);
+    }
+}
+function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    document.body.removeChild(ta);
 }
 
+function formatTs(ts, short) {
+    if (!ts) return '';
+    var d = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+    if (isNaN(d.getTime())) return '';
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var time = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var today = new Date();
+    if (d.toDateString() === today.toDateString()) return time;
+    var date = pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + (short ? '' : d.getFullYear());
+    return short ? date : date + ' ' + time;
+}
+
+function flashStatus(text) {
+    var el = document.getElementById('chat-session-meta');
+    var old = el.textContent;
+    el.textContent = text;
+    setTimeout(function () { el.textContent = old; updateHeader(); }, 2500);
+}
+
+// ---------------------------------------------------------------------
+//  Scrollen
+// ---------------------------------------------------------------------
 function scrollToBottom() {
-    // v1.3.7: robust gegen den "First Session"-Bug + nachladende Inhalte
-    // (Bilder, langes Markdown). Wir feuern mehrere Jumps auf einer
-    // wachsenden Timeline, damit die Endhöhe sicher getroffen wird, auch
-    // wenn das initial-Layout noch nicht durch ist oder Bubbles erst
-    // sukzessive Höhe aufbauen.
     var el = document.getElementById('chat-messages');
     if (!el) return;
-    var jump = function() {
-        el.scrollTop = el.scrollHeight;
-        updateScrollFab();
-    };
-    // Sofort versuchen (für den Fall dass das Layout schon stabil ist)
+    var jump = function () { el.scrollTop = el.scrollHeight; updateScrollFab(); };
     jump();
-    // Nach Paint (zwei RAFs = nach Style + Layout durch)
-    if (window.requestAnimationFrame) {
-        requestAnimationFrame(function() { requestAnimationFrame(jump); });
-    }
-    // Mehrere Fallback-Ticks für nachladende Inhalte (Bilder, Code-Blöcke
-    // mit Highlighting, etc.). Jeder ist idempotent — kein Schaden bei
-    // mehrfachem Aufruf, aber rettet uns vor jedem Layout-Race.
-    setTimeout(jump, 80);
-    setTimeout(jump, 250);
-    setTimeout(jump, 600);
-    setTimeout(jump, 1200);
+    if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(jump); });
+    setTimeout(jump, 120);
+    setTimeout(jump, 500);
 }
 
-// Manuelles Scrollen per FAB-Button (oben/unten). v1.3.9:
-// scrollt SOWOHL den .chat-messages-Container als AUCH das window —
-// je nachdem was tatsächlich scrollbar ist. Wenn die Chat-Area keine
-// constrained Höhe hat, scrollt die ganze Seite statt nur der
-// Messages-Container, und der vorherige `el.scrollTo`-Aufruf hatte
-// keinen Effekt (deshalb tat der Button-Klick scheinbar nichts).
 function chatScrollTo(where) {
     var el = document.getElementById('chat-messages');
-    var top = (where === 'top');
-    // 1. Messages-Container scrollen (wenn er selbst scrollbar ist)
-    if (el && (el.scrollHeight - el.clientHeight) > 5) {
-        try {
-            el.scrollTo({ top: top ? 0 : el.scrollHeight, behavior: 'smooth' });
-        } catch (e) {
-            el.scrollTop = top ? 0 : el.scrollHeight;
-        }
-    }
-    // 2. Window scrollen — als Fallback wenn die ganze Seite scrollt
-    // (z.B. wenn .chat-area keine fixed Höhe hat). Beim "↓ unten" auf
-    // das untere Ende des Chat-Bereichs scrollen, nicht der ganzen Seite.
-    if (top) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (el) {
-        // Untere Kante des Messages-Containers in den Viewport bringen
-        var rect = el.getBoundingClientRect();
-        var bottomY = window.pageYOffset + rect.bottom;
-        window.scrollTo({ top: bottomY, behavior: 'smooth' });
-    }
-    // Nach dem Scroll FAB-Opacity neu berechnen
+    if (!el) return;
+    try { el.scrollTo({ top: where === 'top' ? 0 : el.scrollHeight, behavior: 'smooth' }); }
+    catch (e) { el.scrollTop = where === 'top' ? 0 : el.scrollHeight; }
     setTimeout(updateScrollFab, 350);
 }
 
-// Zeigt/versteckt die FAB-Buttons je nach Scroll-Position: ↑ nur wenn nicht
-// ganz oben, ↓ nur wenn nicht ganz unten, Container ganz aus wenn der
-// Verlauf nicht scrollbar ist.
 function updateScrollFab() {
-    var el  = document.getElementById('chat-messages');
+    var el = document.getElementById('chat-messages');
     var fab = document.getElementById('chat-scroll-fab');
-    var up  = document.getElementById('chat-scroll-top');
-    var dn  = document.getElementById('chat-scroll-bottom');
     if (!el || !fab) return;
-    if (el.classList.contains('hidden')) {
-        fab.style.display = 'none';
-        return;
-    }
+    var scrollable = (el.scrollHeight - el.clientHeight) > 5;
+    if (el.classList.contains('hidden') || !scrollable) { fab.style.display = 'none'; return; }
     fab.style.display = 'flex';
-
-    // v1.3.9: Position kann je nach Layout entweder im .chat-messages-
-    // Container ODER im window-Scroll liegen. Wir checken beide und
-    // dimmen die Buttons entsprechend.
-    var msgsScrollable = (el.scrollHeight - el.clientHeight) > 5;
-    var pageScrollable = (document.documentElement.scrollHeight - window.innerHeight) > 5;
-
-    var atTop, atBottom;
-    if (msgsScrollable) {
-        atTop    = el.scrollTop <= 20;
-        atBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 20;
-    } else if (pageScrollable) {
-        atTop    = window.pageYOffset <= 20;
-        atBottom = (document.documentElement.scrollHeight - window.pageYOffset - window.innerHeight) <= 20;
-    } else {
-        atTop = true; atBottom = true;
-    }
-    if (up) up.style.opacity = atTop ? '0.35' : '1';
-    if (dn) dn.style.opacity = atBottom ? '0.35' : '1';
+    document.getElementById('chat-scroll-top').style.opacity = el.scrollTop <= 20 ? '0.35' : '1';
+    document.getElementById('chat-scroll-bottom').style.opacity =
+        (el.scrollHeight - el.scrollTop - el.clientHeight) <= 20 ? '0.35' : '1';
 }
+document.getElementById('chat-messages').addEventListener('scroll', updateScrollFab, { passive: true });
+window.addEventListener('resize', updateScrollFab, { passive: true });
 
-// Scroll-Listener einmalig registrieren — auf BEIDE Container, da je
-// nach Höhen-Constraint entweder .chat-messages selbst scrollt ODER die
-// ganze Seite (window). Beide Events müssen FAB-Opacity neu berechnen.
-(function initScrollFab() {
-    function attach() {
-        var el = document.getElementById('chat-messages');
-        if (el && !el._scrollFabBound) {
-            el.addEventListener('scroll', updateScrollFab, { passive: true });
-            el._scrollFabBound = true;
-        }
-        if (!window._chatFabBound) {
-            window.addEventListener('scroll', updateScrollFab, { passive: true });
-            window.addEventListener('resize', updateScrollFab, { passive: true });
-            window._chatFabBound = true;
-        }
-    }
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', attach);
-    } else {
-        attach();
-    }
-})();
+// ---------------------------------------------------------------------
+//  Senden / Stoppen (Hintergrund-Job + Polling)
+// ---------------------------------------------------------------------
+var _pollTimer = null, _pollCount = 0, _elapsedTimer = null;
 
 function autoResize(ta) {
     ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+    ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
 }
 
 function handleKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
+        handleSendOrStop(true);
+    }
+}
+
+function jobRunningHere() {
+    return state.job && state.job.status === 'running';
+}
+
+function handleSendOrStop(fromKeyboard) {
+    if (jobRunningHere()) {
+        if (fromKeyboard) return;   // Enter während Hermes arbeitet: nichts tun
+        stopJob();
+    } else {
         sendMessage();
     }
 }
 
-// === SEND MESSAGE + STOP ===
-// State: aktive Sende-Request (AbortController), damit der Send-Button im
-// laufenden Zustand zum Stop-Button werden kann.
-var _activeSendAbort = null;
-var _activeSendChatId = null;
-
-function _setSendButtonState(state) {
-    // state: 'idle' | 'sending'
-    // Achtung: textContent NICHT setzen — die SVG-Icons (Pfeil/Quadrat) liegen
-    // im Button und werden per CSS via .stopping-Class umgeschaltet.
+function _setSendButtonState(stateName) {
     var btn = document.getElementById('send-btn');
     if (!btn) return;
     btn.disabled = false;
-    if (state === 'sending') {
+    if (stateName === 'sending') {
         btn.classList.add('stopping');
-        btn.title = 'Antwort abbrechen (/stop)';
-        btn.setAttribute('aria-label', 'Stop');
+        btn.title = _T('chat.button.stop');
     } else {
         btn.classList.remove('stopping');
-        btn.title = 'Senden';
-        btn.setAttribute('aria-label', 'Senden');
+        btn.title = _T('chat.button.send');
     }
 }
 
-function handleSendOrStop() {
-    if (_activeSendAbort) {
-        stopMessage();
-    } else {
-        sendMessage();
-    }
+function quickPrompt(text) {
+    detachJob();
+    showEmptyState();
+    var ta = document.getElementById('chat-textarea');
+    ta.value = text;
+    sendMessage();
 }
 
 function sendMessage() {
@@ -1177,225 +1620,177 @@ function sendMessage() {
     var text = ta.value.trim();
     if (!text && pendingFiles.length === 0) return;
 
-    document.getElementById('typing-indicator').classList.add('visible');
-    scrollToBottom();
+    // Portal-eigene Slash-Befehle
+    if (/^\/(new|neu|clear|reset)\s*$/i.test(text)) { ta.value = ''; newSession(); return; }
+    if (/^\/stop\s*$/i.test(text)) { ta.value = ''; if (jobRunningHere()) stopJob(); return; }
+
+    var files = pendingFiles.slice();
+    ta.value = '';
+    autoResize(ta);
+    clearFiles();
     _setSendButtonState('sending');
 
-    var chatId = currentChatId;
-    var filesToSend = pendingFiles.slice();
-    clearFiles();
-
-    // Textarea sofort leeren, damit der User direkt weiterschreiben kann
-    ta.value = '';
-    ta.style.height = 'auto';
-
-    if (filesToSend.length === 0) {
-        doSend(chatId, text);
-    } else {
-        var uploadPromises = filesToSend.map(function(file) {
-            var fd = new FormData();
-            fd.append('file', file);
-            return fetch('/api/chat/upload', { method: 'POST', body: fd })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data.status === 'ok') {
-                        return data.file_name + ' (' + data.file_url + ')';
-                    }
-                    return null;
-                });
-        });
-
-        Promise.all(uploadPromises).then(function(results) {
-            var fileInfo = results.filter(Boolean).join('\n');
-            var fullMsg = text ? (fileInfo ? fileInfo + '\n\n' + text : text) : fileInfo;
-            doSend(chatId, fullMsg);
-        });
-    }
-}
-
-function doSend(chatId, text) {
-    if (!chatId) {
-        document.getElementById('typing-indicator').classList.remove('visible');
-        _setSendButtonState('idle');
-        return;
-    }
-
-    var ctrl = new AbortController();
-    _activeSendAbort = ctrl;
-    _activeSendChatId = chatId;
-
-    fetch('/api/chat/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, message: text }),
-        signal: ctrl.signal,
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        document.getElementById('typing-indicator').classList.remove('visible');
-        _activeSendAbort = null;
-        _setSendButtonState('idle');
-
-        messages.push({ role: 'user', content: text, created: new Date().toISOString() });
-        if (data.reply) {
-            messages.push({ role: 'bot', content: data.reply, created: new Date().toISOString() });
+    var prep = files.length ? uploadAttachments(files) : Promise.resolve([]);
+    prep.then(function (paths) {
+        var msg = text;
+        if (paths.length) {
+            var list = paths.map(function (p) { return '- ' + p; }).join('\n');
+            msg = (text ? text + '\n\n' : 'Bitte sieh dir diese Dateien an.\n\n') +
+                  'Angehängte Dateien (auf dem Hermes-Host):\n' + list;
         }
-        renderMessages();
-        loadChats();
-    })
-    .catch(function(e) {
-        document.getElementById('typing-indicator').classList.remove('visible');
-        _activeSendAbort = null;
+        return startJob(msg);
+    }).catch(function (e) {
         _setSendButtonState('idle');
-        if (e && e.name === 'AbortError') {
-            messages.push({ role: 'user',  content: text,    created: new Date().toISOString() });
-            messages.push({ role: 'bot',   content: '⏹ Antwort abgebrochen (/stop gesendet)', created: new Date().toISOString() });
-        } else {
-            messages.push({ role: 'bot', content: '⚠️ Fehler beim Senden: ' + (e.message || e), created: new Date().toISOString() });
-        }
-        renderMessages();
+        ta.value = text;
+        addLocalNote('⚠️ Senden fehlgeschlagen: ' + e.message);
     });
 }
 
-function stopMessage() {
-    // 1. Lokal: laufenden fetch abbrechen (Browser wartet nicht mehr)
-    var chatId = _activeSendChatId;
-    if (_activeSendAbort) {
-        try { _activeSendAbort.abort(); } catch (e) {}
+function uploadAttachments(files) {
+    var fd = new FormData();
+    files.forEach(function (f) { fd.append('files', f, f.name); });
+    return api('/api/chat/upload', { method: 'POST', body: fd }).then(function (d) {
+        return (d.files || []).map(function (f) { return f.path; });
+    });
+}
+
+function startJob(message) {
+    var sid = state.sessionId;
+    state.pendingText = message;
+    if (!sid) {
+        document.getElementById('chat-empty').style.display = 'none';
+        document.getElementById('chat-messages').classList.remove('hidden');
     }
-    _activeSendAbort = null;
-    document.getElementById('typing-indicator').classList.remove('visible');
+    renderMessages(true);
+    updateHeader();
+    return postJson('/api/chat/send', { session_id: sid, message: message })
+        .then(function (job) { attachJob(job); })
+        .catch(function (e) {
+            state.pendingText = null;
+            _setSendButtonState('idle');
+            addLocalNote('⚠️ ' + e.message);
+        });
+}
+
+function attachJob(job) {
+    state.job = job;
+    _pollCount = 0;
+    _setSendButtonState('sending');
+    updateTyping();
+    clearTimeout(_pollTimer);
+    _pollTimer = setTimeout(pollJob, 1200);
+}
+
+function detachJob() {
+    clearTimeout(_pollTimer);
+    _pollTimer = null;
+    state.job = null;
+    state.pendingText = null;
     _setSendButtonState('idle');
-    // 2. Server: sende "/stop" als regulären Hermes-Befehl, damit der Agent
-    //    seine aktuelle Aufgabe beendet. Wir feuern und vergessen — Antwort
-    //    landet bei nächstem loadMessages().
-    if (chatId) {
-        fetch('/api/chat/send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, message: '/stop' }),
-        }).catch(function() { /* ignore */ });
+    updateTyping();
+}
+
+function updateTyping() {
+    var el = document.getElementById('typing-indicator');
+    var running = jobRunningHere();
+    el.classList.toggle('visible', !!running);
+    clearInterval(_elapsedTimer);
+    if (running) {
+        var start = Date.now() - (state.job.elapsed || 0) * 1000;
+        var tick = function () {
+            var s = Math.round((Date.now() - start) / 1000);
+            document.getElementById('typing-elapsed').textContent = '(' + (s >= 60 ? Math.floor(s / 60) + ' min ' : '') + (s % 60) + ' s)';
+        };
+        tick();
+        _elapsedTimer = setInterval(tick, 1000);
     }
 }
 
-// === QUICK PROMPTS ===
-// Directly opens a new chat and sends the message
-function quickPrompt(text) {
-    // Always create a NEW chat for quick prompts
-    createAndSend(text);
-}
-
-function startEmptyChat() {
-    fetch('/api/chat/new', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        currentChatId = data.chat_id;
-        messages = [];
-        var emptyEl = document.getElementById('chat-empty');
-        var msgsEl = document.getElementById('chat-messages');
-        var inputEl = document.getElementById('chat-input-section');
-        if (emptyEl) emptyEl.style.display = 'none';
-        if (msgsEl) msgsEl.classList.remove('hidden');
-        if (inputEl) inputEl.classList.remove('hidden');
-        // Clear the chat area so it just shows the text input
-        var chatMsgs = document.getElementById('chat-messages');
-        chatMsgs.innerHTML = '<div class="typing-indicator" id="typing-indicator">' +
-            '<div class="typing-dots"><span></span><span></span><span></span></div>' +
-            '<span>{{ agent_name }} schreibt...</span>' +
-            '</div>';
-        loadChats();
+function pollJob() {
+    var job = state.job;
+    if (!job) return;
+    _pollCount++;
+    api('/api/chat/jobs/' + job.job_id).then(function (j) {
+        if (state.job !== job) return;
+        var wasNew = !state.sessionId;
+        state.job = j;
+        if (j.session_id && wasNew) {
+            // Neue Session hat ihre ID bekommen → in die Ansicht übernehmen
+            state.sessionId = j.session_id;
+            history.replaceState(null, '', '#session=' + encodeURIComponent(j.session_id));
+            loadSessions(true);
+        }
+        if (j.status === 'running') {
+            // Zwischenstand (Tool-Aufrufe) live nachladen
+            if (state.sessionId && _pollCount % 3 === 0) loadMessages(true);
+            _pollTimer = setTimeout(pollJob, 1500);
+            return;
+        }
+        finishJob(j);
+    }).catch(function (e) {
+        if (e.status === 404) { finishJob({ status: 'error', error: 'Job nicht mehr bekannt (Portal neu gestartet?)' }); return; }
+        _pollTimer = setTimeout(pollJob, 3000);
     });
 }
 
-function createAndSend(text) {
-    fetch('/api/chat/new', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        currentChatId = data.chat_id;
-        messages = [];
-        var emptyEl = document.getElementById('chat-empty');
-        var msgsEl = document.getElementById('chat-messages');
-        var inputEl = document.getElementById('chat-input-section');
-        if (emptyEl) emptyEl.style.display = 'none';
-        if (msgsEl) msgsEl.classList.remove('hidden');
-        if (inputEl) inputEl.classList.remove('hidden');
-
-        loadChats();
-
-        setTimeout(function() {
-            fetch('/api/chat/send', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chat_id: currentChatId, message: text })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                messages.push({ role: 'user', content: text, created: new Date().toISOString() });
-                if (data.reply) {
-                    messages.push({ role: 'bot', content: data.reply, created: new Date().toISOString() });
-                }
-                renderMessages();
-                loadChats();
-            })
-            .catch(function(e) {
-                messages.push({ role: 'bot', content: '⚠️ Fehler: ' + e.message, created: new Date().toISOString() });
-                renderMessages();
-            });
-        }, 400);
-    });
+function finishJob(j) {
+    clearTimeout(_pollTimer);
+    _setSendButtonState('idle');
+    var sid = state.sessionId || j.session_id;
+    if (!state.sessionId && j.session_id) state.sessionId = j.session_id;
+    state.job = null;
+    updateTyping();
+    var after = function () {
+        if (j.status === 'error') {
+            addLocalNote(j.error || '⚠️ Unbekannter Fehler');
+        } else if (j.status === 'stopped') {
+            addLocalNote('⏹ Antwort abgebrochen.');
+        } else if (j.reply && !lastAssistantMatches(j.reply)) {
+            // Fallback: Hermes hat geantwortet, aber state.db zeigt es (noch) nicht
+            addLocalNote(j.reply);
+        }
+        state.pendingText = null;
+        renderMessages(true);
+    };
+    loadSessions(true);
+    afterAgentTurn();
+    if (sid) {
+        history.replaceState(null, '', '#session=' + encodeURIComponent(sid));
+        loadMessages(true).then(after);
+    } else {
+        after();
+    }
 }
 
-function newChat() {
-    fetch('/api/chat/new', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        currentChatId = data.chat_id;
-        messages = [];
-        var emptyEl = document.getElementById('chat-empty');
-        var msgsEl = document.getElementById('chat-messages');
-        var inputEl = document.getElementById('chat-input-section');
-        if (emptyEl) emptyEl.style.display = 'block';
-        if (msgsEl) msgsEl.classList.add('hidden');
-        if (inputEl) inputEl.classList.add('hidden');
-        loadChats();
-    });
+function lastAssistantMatches(reply) {
+    var r = (reply || '').trim().slice(0, 120);
+    for (var i = state.messages.length - 1; i >= 0; i--) {
+        var m = state.messages[i];
+        if (m.role === 'user') return false;
+        if (m.role === 'assistant' && (m.content || '').trim().slice(0, 120) === r) return true;
+    }
+    return false;
 }
 
-function deleteChat(id) {
-    if (!confirm('Chat wirklich löschen?')) return;
-    fetch('/api/chat/delete/' + id, { method: 'POST' })
-        .then(function(r) { return r.json(); })
-        .then(function() {
-            if (currentChatId === id) {
-                currentChatId = null;
-                messages = [];
-                messages = [];
-                var emptyEl = document.getElementById('chat-empty');
-                var msgsEl = document.getElementById('chat-messages');
-                var inputEl = document.getElementById('chat-input-section');
-                if (emptyEl) emptyEl.style.display = 'flex';
-                if (msgsEl) msgsEl.classList.add('hidden');
-                if (inputEl) inputEl.classList.add('hidden');
-            }
-            loadChats();
-        });
+function addLocalNote(text) {
+    state.localNotes.push({ text: text, ts: Date.now() / 1000 });
+    document.getElementById('chat-empty').style.display = 'none';
+    document.getElementById('chat-messages').classList.remove('hidden');
+    renderMessages(true);
 }
 
-function filterChats(query) {
-    var items = document.querySelectorAll('.chat-list-item');
-    var q = query.toLowerCase();
-    items.forEach(function(el) {
-        var title = el.querySelector('.chat-list-title');
-        var preview = el.querySelector('.chat-list-preview');
-        var match = title.textContent.toLowerCase().includes(q) || preview.textContent.toLowerCase().includes(q);
-        el.style.display = match ? '' : 'none';
-    });
+function stopJob() {
+    var job = state.job;
+    if (!job) return;
+    postJson('/api/chat/jobs/' + job.job_id + '/stop', {}).catch(function () { /* ignore */ });
+    document.getElementById('typing-elapsed').textContent = '(wird gestoppt …)';
 }
 
-// === FILE HANDLING ===
+// ---------------------------------------------------------------------
+//  Anhänge
+// ---------------------------------------------------------------------
 function handleFileSelect(e) {
-    var files = Array.from(e.target.files);
-    pendingFiles = pendingFiles.concat(files);
+    pendingFiles = pendingFiles.concat(Array.from(e.target.files));
     renderFilePreviews();
     e.target.value = '';
 }
@@ -1403,25 +1798,18 @@ function handleFileSelect(e) {
 function renderFilePreviews() {
     var area = document.getElementById('file-preview-area');
     var list = document.getElementById('file-preview-list');
-    if (pendingFiles.length === 0) {
-        area.classList.add('hidden');
-        return;
-    }
+    if (pendingFiles.length === 0) { area.classList.add('hidden'); return; }
     area.classList.remove('hidden');
-    list.innerHTML = pendingFiles.map(function(f, i) {
-        var isImg = f.type.startsWith('image/');
+    list.innerHTML = pendingFiles.map(function (f, i) {
+        var isImg = (f.type || '').indexOf('image/') === 0;
         var thumb = isImg ? '<img src="' + URL.createObjectURL(f) + '">' : '📄';
         return '<div class="file-preview-item">' + thumb +
             '<span>' + escapeHtml(f.name) + '</span>' +
-            '<span class="file-remove" onclick="removeFile(' + i + ')">✕</span>' +
-            '</div>';
+            '<span class="file-remove" onclick="removeFile(' + i + ')">✕</span></div>';
     }).join('');
 }
 
-function removeFile(index) {
-    pendingFiles.splice(index, 1);
-    renderFilePreviews();
-}
+function removeFile(index) { pendingFiles.splice(index, 1); renderFilePreviews(); }
 
 function clearFiles() {
     pendingFiles = [];
@@ -1429,429 +1817,504 @@ function clearFiles() {
     if (area) area.classList.add('hidden');
 }
 
-// === DRAG & DROP ===
 function setupDragDrop() {
-    var chatContainer = document.querySelector('.chat-container');
+    // Drop auf Chat-Bereich = Anhang; Drop auf Datei-Baum = Upload in den Arbeitsordner
+    var chatArea = document.getElementById('chat-area');
     var overlay = document.getElementById('drag-overlay');
-    var dragCounter = 0;
+    var counter = 0;
+    function hasFiles(e) { return e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0; }
+    chatArea.addEventListener('dragenter', function (e) { if (!hasFiles(e)) return; e.preventDefault(); counter++; overlay.classList.add('visible'); });
+    overlay.addEventListener('dragover', function (e) { e.preventDefault(); });
+    overlay.addEventListener('dragleave', function (e) {
+        e.preventDefault(); counter = 0; overlay.classList.remove('visible');
+    });
+    overlay.addEventListener('drop', function (e) {
+        e.preventDefault(); counter = 0; overlay.classList.remove('visible');
+        var files = Array.from(e.dataTransfer.files || []);
+        if (files.length) { pendingFiles = pendingFiles.concat(files); renderFilePreviews(); }
+    });
 
-    chatContainer.addEventListener('dragenter', function(e) {
+    var tree = document.getElementById('chat-files-body');
+    tree.addEventListener('dragover', function (e) { if (!hasFiles(e)) return; e.preventDefault(); tree.classList.add('drop-target'); });
+    tree.addEventListener('dragleave', function () { tree.classList.remove('drop-target'); });
+    tree.addEventListener('drop', function (e) {
+        if (!hasFiles(e)) return;
         e.preventDefault();
-        dragCounter++;
-        overlay.classList.add('visible');
-    });
-    chatContainer.addEventListener('dragleave', function(e) {
-        e.preventDefault();
-        dragCounter--;
-        if (dragCounter === 0) overlay.classList.remove('visible');
-    });
-    chatContainer.addEventListener('dragover', function(e) { e.preventDefault(); });
-    chatContainer.addEventListener('drop', function(e) {
-        e.preventDefault();
-        dragCounter = 0;
-        overlay.classList.remove('visible');
-        var files = Array.from(e.dataTransfer.files);
-        if (files.length > 0) {
-            pendingFiles = pendingFiles.concat(files);
-            renderFilePreviews();
-        }
+        tree.classList.remove('drop-target');
+        window.HPUploader.fromDataTransfer(e.dataTransfer).then(treeUpload);
     });
 }
 
-// NOTE: das alte ✏️-Text-Modal wurde durch den 📁-Server-Picker abgelöst.
-// Falls Helper-Code (z.B. /api/chat/shared/folder direkt) andernorts noch
-// gerufen wird, kann setSharedFolder() weiter als interne Hilfsfunktion dienen.
-function setSharedFolder(path) {
-    path = (path || '').trim();
-    if (!path) return Promise.resolve(null);
-    return fetch('/api/chat/shared/folder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: path })
-    })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-    .then(function(res) {
-        if (!res.ok) throw new Error(res.body.error || 'Ungültiger Pfad');
-        _afterSharedFolderSet(res.body.folder);
-        return res.body;
-    });
-}
-
-function _afterSharedFolderSet(folder) {
-    var statusBar = document.getElementById('shared-folder-status');
-    if (statusBar) {
-        statusBar.textContent = '📁 ' + folder.split('/').pop();
-        statusBar.classList.add('active');
-    }
-    if (typeof loadSharedFolderBrowse === 'function') loadSharedFolderBrowse();
-    if (typeof refreshFileTree === 'function') refreshFileTree();
-}
-
-// ============================================================
+// ---------------------------------------------------------------------
 //  Spracheingabe (Web Speech API, Browser-seitig)
-// ============================================================
-// Phase 1: Browser nimmt auf + erkennt direkt (Chrome/Safari, deutsch).
-// Phase 2 (optional, später): Audio an Hermes uploaden für Whisper-STT.
-var _speechRec = null;
-var _speechActive = false;
-var _speechBaseText = '';  // Was schon im Textfeld stand, bevor Mic an wurde
+// ---------------------------------------------------------------------
+var _speechRec = null, _speechActive = false, _speechBaseText = '';
 
-function _hasSpeechRecognition() {
-    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-}
-
-function toggleMic() {
-    if (_speechActive) { stopMic(); }
-    else { startMic(); }
-}
+function toggleMic() { if (_speechActive) stopMic(); else startMic(); }
 
 function startMic() {
-    if (!_hasSpeechRecognition()) {
-        alert('Spracheingabe wird vom Browser nicht unterstützt.\n\n' +
-              'Chrome, Edge und Safari können das. Firefox aktuell noch nicht.');
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+        alert('Spracheingabe wird vom Browser nicht unterstützt.\n\nChrome, Edge und Safari können das. Firefox aktuell noch nicht.');
         return;
     }
     var ta = document.getElementById('chat-textarea');
-    if (!ta) return;
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     _speechRec = new SR();
-    _speechRec.lang = 'de-DE';
-    _speechRec.continuous = true;    // mehrere Sätze hintereinander
-    _speechRec.interimResults = true; // Live-Vorschau während des Sprechens
+    _speechRec.lang = (document.documentElement.lang || 'de') === 'en' ? 'en-US' : 'de-DE';
+    _speechRec.continuous = true;
+    _speechRec.interimResults = true;
     _speechBaseText = ta.value;
     var finalText = '';
-
-    _speechRec.onresult = function(ev) {
+    _speechRec.onresult = function (ev) {
         var interim = '';
         for (var i = ev.resultIndex; i < ev.results.length; i++) {
             var t = ev.results[i][0].transcript;
-            if (ev.results[i].isFinal) finalText += t + ' ';
-            else interim += t;
+            if (ev.results[i].isFinal) finalText += t + ' '; else interim += t;
         }
-        var sep = (_speechBaseText && !_speechBaseText.endsWith(' ')) ? ' ' : '';
+        var sep = (_speechBaseText && !/\s$/.test(_speechBaseText)) ? ' ' : '';
         ta.value = _speechBaseText + sep + finalText + interim;
-        if (typeof autoResize === 'function') autoResize(ta);
+        autoResize(ta);
     };
-    _speechRec.onerror = function(e) {
-        console.error('SpeechRecognition error:', e);
+    _speechRec.onerror = function (e) {
         var msg = (e && e.error) ? e.error : 'unbekannt';
         if (msg === 'not-allowed' || msg === 'service-not-allowed') {
-            alert('Mikrofon-Zugriff verweigert.\n\n' +
-                  'Erlaube den Zugriff in den Browser-Einstellungen für ' + location.host + '.');
+            alert('Mikrofon-Zugriff verweigert.\n\nErlaube den Zugriff in den Browser-Einstellungen für ' + location.host + '.');
         } else if (msg !== 'no-speech' && msg !== 'aborted') {
-            // Nur bei echten Fehlern, nicht bei Stille/Stop
             alert('Spracheingabe-Fehler: ' + msg);
         }
         _stopMicCleanup();
     };
-    _speechRec.onend = function() { _stopMicCleanup(); };
-
+    _speechRec.onend = _stopMicCleanup;
     try {
         _speechRec.start();
         _speechActive = true;
-        var btn = document.getElementById('mic-btn');
-        if (btn) {
-            btn.classList.add('recording');
-            btn.title = 'Spracheingabe stoppen (klicken oder Pause)';
-        }
-    } catch (e) {
-        console.error('Mic start failed:', e);
-        _stopMicCleanup();
-    }
+        document.getElementById('mic-btn').classList.add('recording');
+    } catch (e) { _stopMicCleanup(); }
 }
 
-function stopMic() {
-    if (_speechRec) {
-        try { _speechRec.stop(); } catch (e) {}
-    }
-    // Echtes Aufräumen passiert in _stopMicCleanup() via .onend
-}
+function stopMic() { if (_speechRec) { try { _speechRec.stop(); } catch (e) { /* ignore */ } } }
 
 function _stopMicCleanup() {
     _speechActive = false;
     _speechRec = null;
     var btn = document.getElementById('mic-btn');
-    if (btn) {
-        btn.classList.remove('recording');
-        btn.title = 'Spracheingabe starten (Web Speech API)';
-    }
+    if (btn) btn.classList.remove('recording');
 }
 
-// ============================================================
-//  Server-side Folder-Picker (Modal hinter 📁-Button)
-// ============================================================
-var _pickerCurrentPath = null;
-var _pickerActiveTab = 'browse';  // 'browse' oder 'manual'
+// ---------------------------------------------------------------------
+//  Arbeitsordner (Picker)
+// ---------------------------------------------------------------------
+var _pickerCurrentPath = null, _pickerActiveTab = 'browse';
 
 function openPickerModal() {
-    var modal = document.getElementById('picker-modal');
-    if (!modal) return;
-    modal.classList.add('visible');
+    document.getElementById('picker-modal').classList.add('visible');
     pickerSwitchTab('browse');
-    pickerLoad('');  // leer = Server liefert SHARED_ROOT
+    pickerLoad('');
 }
 
 function pickerSwitchTab(tab) {
     _pickerActiveTab = tab;
-    ['browse', 'manual'].forEach(function(t) {
-        var btn = document.getElementById('picker-tab-' + t);
-        var pane = document.getElementById('picker-pane-' + t);
-        if (btn) btn.classList.toggle('active', t === tab);
-        if (pane) pane.style.display = (t === tab) ? '' : 'none';
+    ['browse', 'manual'].forEach(function (t) {
+        document.getElementById('picker-tab-' + t).classList.toggle('active', t === tab);
+        document.getElementById('picker-pane-' + t).style.display = (t === tab) ? '' : 'none';
     });
 }
 
-function closePickerModal() {
-    var modal = document.getElementById('picker-modal');
-    if (modal) modal.classList.remove('visible');
-}
+function closePickerModal() { document.getElementById('picker-modal').classList.remove('visible'); }
 
 function pickerLoad(path) {
     var statusEl = document.getElementById('picker-status');
-    if (statusEl) statusEl.textContent = '⏳ Lade …';
-    var url = '/api/chat/picker/browse' + (path ? '?path=' + encodeURIComponent(path) : '');
-    fetch(url, { cache: 'no-store' })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-    .then(function(res) {
-        if (!res.ok) {
-            if (statusEl) statusEl.textContent = '❌ ' + (res.body.error || 'Pfad nicht erreichbar');
-            return;
-        }
-        _pickerCurrentPath = res.body.path;
-        renderPickerBreadcrumb(res.body.crumbs || []);
-        renderPickerList(res.body.entries || [], res.body.path, res.body.root);
-        if (statusEl) statusEl.textContent = res.body.entries.length + ' Unterordner';
-    })
-    .catch(function(e) { if (statusEl) statusEl.textContent = '❌ ' + e; });
+    statusEl.textContent = '⏳ Lade …';
+    api('/api/chat/picker/browse' + (path ? '?path=' + encodeURIComponent(path) : ''))
+        .then(function (d) {
+            _pickerCurrentPath = d.path;
+            renderPickerBreadcrumb(d.crumbs || []);
+            renderPickerList(d.entries || [], d.path, d.root);
+            statusEl.textContent = (d.entries || []).length + ' Unterordner';
+        })
+        .catch(function (e) { statusEl.textContent = '❌ ' + e.message; });
 }
 
 function renderPickerBreadcrumb(crumbs) {
     var bc = document.getElementById('picker-breadcrumb');
-    if (!bc) return;
     bc.innerHTML = '';
-    crumbs.forEach(function(c, i) {
-        if (i > 0) {
-            var sep = document.createElement('span');
-            sep.className = 'picker-crumb-sep';
-            sep.textContent = '›';
-            bc.appendChild(sep);
-        }
+    crumbs.forEach(function (c, i) {
+        if (i > 0) bc.appendChild(Object.assign(document.createElement('span'), { className: 'picker-crumb-sep', textContent: '›' }));
         var span = document.createElement('span');
         span.className = 'picker-crumb' + (i === crumbs.length - 1 ? ' current' : '');
         span.textContent = c.label;
-        if (i < crumbs.length - 1) {
-            span.onclick = function() { pickerLoad(c.path); };
-        }
+        if (i < crumbs.length - 1) span.onclick = function () { pickerLoad(c.path); };
         bc.appendChild(span);
     });
 }
 
 function renderPickerList(entries, currentPath, rootPath) {
     var list = document.getElementById('picker-list');
-    if (!list) return;
     list.innerHTML = '';
-    // "Hoch"-Eintrag wenn nicht am Root
     if (currentPath !== rootPath) {
         var up = document.createElement('div');
         up.className = 'picker-row up';
         up.innerHTML = '<span>↑</span><span>(zur übergeordneten Ebene)</span>';
         var parent = currentPath.replace(/\/[^\/]+$/, '') || rootPath;
-        up.onclick = function() { pickerLoad(parent); };
+        up.onclick = function () { pickerLoad(parent); };
         list.appendChild(up);
     }
-    if (entries.length === 0) {
+    if (!entries.length) {
         var empty = document.createElement('div');
         empty.className = 'picker-row';
-        empty.style.color = 'var(--text-secondary)';
-        empty.style.fontStyle = 'italic';
+        empty.style.cssText = 'color:var(--text-secondary);font-style:italic;';
         empty.textContent = 'Keine Unterordner hier.';
         list.appendChild(empty);
     }
-    entries.forEach(function(e) {
+    entries.forEach(function (e) {
         var row = document.createElement('div');
         row.className = 'picker-row';
-        row.innerHTML = '<span>📁</span><span>' + e.name + '</span>';
-        row.onclick = function() { pickerLoad(e.path); };
+        row.innerHTML = '<span>📁</span><span></span>';
+        row.lastChild.textContent = e.name;
+        row.onclick = function () { pickerLoad(e.path); };
         list.appendChild(row);
     });
 }
 
 function pickerSelectCurrent() {
-    // Bestimme den Pfad je nach aktivem Tab
-    var path = null;
-    var statusEl = null;
+    var path, statusEl;
     if (_pickerActiveTab === 'manual') {
-        var inp = document.getElementById('picker-manual-input');
-        path = (inp && inp.value || '').trim();
+        path = (document.getElementById('picker-manual-input').value || '').trim();
         statusEl = document.getElementById('picker-manual-status');
-        if (!path) {
-            if (statusEl) statusEl.textContent = '⚠️ Bitte einen Pfad eintragen.';
-            return;
-        }
+        if (!path) { statusEl.textContent = '⚠️ Bitte einen Pfad eintragen.'; return; }
     } else {
         path = _pickerCurrentPath;
         statusEl = document.getElementById('picker-status');
         if (!path) return;
     }
-
-    if (statusEl) statusEl.textContent = '⏳ Setze …';
-    fetch('/api/chat/shared/folder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: path }),
-    })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-    .then(function(res) {
-        if (!res.ok) {
-            // Bei manuellem Pfad: gib einen klareren Hinweis (Pfad muss auf der VM existieren).
-            var hint = (_pickerActiveTab === 'manual')
-                ? ' — der Pfad muss AUF DER HERMES-VM existieren (also vorher dort mounten).'
-                : '';
-            if (statusEl) statusEl.textContent = '❌ ' + (res.body.error || 'Fehler') + hint;
-            return;
-        }
-        _afterSharedFolderSet(res.body.folder);
-        closePickerModal();
-    })
-    .catch(function(e) { if (statusEl) statusEl.textContent = '❌ ' + e; });
+    statusEl.textContent = '⏳ Setze …';
+    postJson('/api/chat/shared/folder', { folder: path })
+        .then(function (d) { _afterSharedFolderSet(d.folder); closePickerModal(); })
+        .catch(function (e) {
+            statusEl.textContent = '❌ ' + e.message +
+                (_pickerActiveTab === 'manual' ? ' — der Pfad muss AUF DER HERMES-VM existieren.' : '');
+        });
 }
 
-// Ein-Klick: konfigurierten Austausch-Ordner als Shared-Folder setzen
 function useExchangeFolder() {
-    fetch('/api/chat/shared/folder/exchange', { method: 'POST' })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-    .then(function(res) {
-        if (!res.ok) return alert(res.body.error || 'Austausch-Ordner nicht erreichbar');
-        _afterSharedFolderSet(res.body.folder);
-    })
-    .catch(function(e) { alert('Fehler: ' + e); });
+    postJson('/api/chat/shared/folder/exchange', {})
+        .then(function (d) { _afterSharedFolderSet(d.folder); })
+        .catch(function (e) { alert(e.message); });
 }
 
-// (entfernt: handleFolderUpload – webkitdirectory-Upload wird durch den
-// Server-side Picker abgelöst, weil dieser direkt im Austausch-Ordner navigiert
-// statt eine Snapshot-Kopie hochzuladen.)
+function _afterSharedFolderSet(folder) {
+    state.sharedRoot = folder;
+    var statusBar = document.getElementById('shared-folder-status');
+    statusBar.textContent = '📁 ' + (folder.split('/').pop() || folder);
+    statusBar.title = 'Arbeitsordner: ' + folder + ' (neue Sessions starten hier)';
+    statusBar.classList.add('active');
+    TREE_TARGET = '';
+    refreshFileTree();
+    updateHeader();
+}
 
 function loadSharedFolder() {
-    fetch('/api/chat/shared/browse')
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            if (data.exists && data.folder) {
-                var statusBar = document.getElementById('shared-folder-status');
-                statusBar.textContent = '📁 ' + data.folder.split('/').pop();
-                statusBar.classList.add('active');
+    api('/api/chat/shared/browse').then(function (d) {
+        if (d.folder) {
+            state.sharedRoot = d.folder;
+            var statusBar = document.getElementById('shared-folder-status');
+            statusBar.textContent = '📁 ' + (d.folder.split('/').pop() || d.folder);
+            statusBar.title = 'Arbeitsordner: ' + d.folder + ' (neue Sessions starten hier)';
+            statusBar.classList.toggle('active', !!d.exists);
+            updateHeader();
+            if (state.messages.length) renderMessages(false);
+        }
+    }).catch(function () { /* ignore */ });
+}
+
+document.getElementById('picker-modal').addEventListener('click', function (e) {
+    if (e.target === this) closePickerModal();
+});
+
+// ---------------------------------------------------------------------
+//  Datei-Baum + Datei-Werkzeuge
+// ---------------------------------------------------------------------
+var TREE_TARGET = '';       // markierter Ordner (relativ zum Arbeitsordner)
+var TREE_SHOW_HIDDEN = false;
+var TREE_OPEN = {};         // aufgeklappte Ordner (bleiben beim Refresh offen)
+
+function browseUrl(path) {
+    return '/api/chat/shared/browse?path=' + encodeURIComponent(path || '') + (TREE_SHOW_HIDDEN ? '&hidden=1' : '');
+}
+
+function refreshFileTree() {
+    loadTreeNode('', document.getElementById('chat-files-body'), true);
+    updateTreeTarget();
+}
+
+function toggleHiddenFiles() {
+    TREE_SHOW_HIDDEN = !TREE_SHOW_HIDDEN;
+    document.getElementById('tree-hidden-btn').classList.toggle('active', TREE_SHOW_HIDDEN);
+    refreshFileTree();
+}
+
+function updateTreeTarget() {
+    document.getElementById('chat-files-target').textContent = 'Ziel: /' + TREE_TARGET;
+    document.querySelectorAll('.chat-tree-node.selected-dir').forEach(function (n) { n.classList.remove('selected-dir'); });
+    if (TREE_TARGET) {
+        var n = document.querySelector('.chat-tree-node[data-dir="' + CSS.escape(TREE_TARGET) + '"]');
+        if (n) n.classList.add('selected-dir');
+    }
+}
+
+function loadTreeNode(subpath, container, isRoot) {
+    return api(browseUrl(subpath)).then(function (d) {
+        if (!d.exists) {
+            if (isRoot) {
+                container.innerHTML = '<div class="chat-files-empty">Arbeitsordner nicht erreichbar.<br>' +
+                    '<span style="font-size:0.78rem;">📁 Button im Chat-Input öffnet den Dialog.</span></div>';
+            }
+            return;
+        }
+        if (isRoot) {
+            state.sharedRoot = d.folder;
+            document.getElementById('chat-files-title').textContent = '📂 ' + (d.folder.split('/').pop() || d.folder);
+            document.getElementById('chat-files-title').title = d.folder;
+        }
+        container.innerHTML = '';
+        (d.entries || []).forEach(function (e) { container.appendChild(renderTreeNode(e)); });
+        if (!(d.entries || []).length) {
+            container.innerHTML = '<div class="chat-files-empty" style="padding:4px 8px;">' + (isRoot ? 'Ordner ist leer.' : 'leer') + '</div>';
+        }
+        container.dataset.loaded = '1';
+        updateTreeTarget();
+    }).catch(function (err) {
+        container.innerHTML = '<div class="chat-files-empty">Fehler: ' + escapeHtml(err.message) + '</div>';
+    });
+}
+
+function treeActions(entry) {
+    var acts = '<span data-act="insert" title="Pfad in die Nachricht einfügen">＠</span>';
+    if (!entry.is_dir) acts += '<span data-act="download" title="Herunterladen">⬇</span>';
+    acts += '<span data-act="rename" title="Umbenennen / verschieben">✎</span>';
+    acts += '<span data-act="delete" title="Löschen">🗑</span>';
+    var s = document.createElement('span');
+    s.className = 'chat-tree-actions';
+    s.innerHTML = acts;
+    s.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var act = ev.target.getAttribute('data-act');
+        if (act === 'insert') insertPathIntoChat(entry.path);
+        if (act === 'download') window.open(hpPath('/api/chat/shared/raw?download=1&path=' + encodeURIComponent(entry.path)));
+        if (act === 'rename') treeRename(entry);
+        if (act === 'delete') treeDelete(entry);
+    });
+    return s;
+}
+
+function hpPath(p) { return window.hpUrl ? window.hpUrl(p) : p; }
+
+function renderTreeNode(entry) {
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-tree-wrap';
+    var node = document.createElement('div');
+    node.className = 'chat-tree-node';
+    node.dataset.path = entry.path;
+    var caret = Object.assign(document.createElement('span'), { className: 'chat-tree-icon', textContent: entry.is_dir ? '▸' : '' });
+    var emoji = Object.assign(document.createElement('span'), { className: 'chat-tree-emoji', textContent: entry.is_dir ? '📁' : _emojiForType(entry.type) });
+    var label = Object.assign(document.createElement('span'), { className: 'chat-tree-label', textContent: entry.name });
+    label.title = entry.path + (entry.modified ? ' · ' + entry.modified : '');
+    node.appendChild(caret); node.appendChild(emoji); node.appendChild(label); node.appendChild(treeActions(entry));
+    wrap.appendChild(node);
+
+    if (entry.is_dir) {
+        node.dataset.dir = entry.path;
+        var children = document.createElement('div');
+        children.className = 'chat-tree-children';
+        children.style.display = 'none';
+        wrap.appendChild(children);
+        var open = function (load) {
+            children.style.display = 'block'; caret.textContent = '▾'; emoji.textContent = '📂';
+            TREE_OPEN[entry.path] = true;
+            if (load || !children.dataset.loaded) {
+                children.innerHTML = '<div class="chat-files-empty" style="padding:4px;">…</div>';
+                loadTreeNode(entry.path, children, false);
+            }
+        };
+        node.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            TREE_TARGET = entry.path;
+            updateTreeTarget();
+            if (children.style.display !== 'none') {
+                children.style.display = 'none'; caret.textContent = '▸'; emoji.textContent = '📁';
+                delete TREE_OPEN[entry.path];
+            } else {
+                open(false);
             }
         });
-}
-
-function loadSharedFolderBrowse() {
-    // Load and show shared folder contents in chat
-    fetch('/api/chat/shared/browse')
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            if (!data.exists || !data.entries.length) return;
-            var fileNames = data.entries.map(function(e) { return (e.type === 'folder' ? '📂/' : '📄') + e.name + ' (' + e.modified + ')'; }).join('\n');
-            var chatId = currentChatId;
-            if (!chatId) return;
-            // Just acknowledge - don't auto-send to avoid spam
+        if (TREE_OPEN[entry.path]) open(true);
+    } else {
+        node.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var parent = entry.path.indexOf('/') >= 0 ? entry.path.replace(/\/[^\/]*$/, '') : '';
+            TREE_TARGET = parent;
+            updateTreeTarget();
+            openEditorForPath(entry.path);
         });
+    }
+    return wrap;
 }
 
-// Close picker modal on outside click
-(function() {
-    var pm = document.getElementById('picker-modal');
-    if (pm) pm.addEventListener('click', function(e) { if (e.target === this) closePickerModal(); });
-})();
+function _emojiForType(t) {
+    return { folder: '📁', image: '🖼️', document: '📕', text: '📝', code: '📜',
+             video: '🎬', audio: '🎵', archive: '🗜️' }[t] || '📄';
+}
 
-// ============================================================
-//  FILE-TREE (3. Spalte) + MONACO-EDITOR (4. Spalte)
-// ============================================================
-var TREE_CACHE = {};   // subpath → { entries, fetched, expanded }
-var MONACO_READY = null;
-var MONACO_EDITOR = null;
-var EDITOR_FILE = null;       // { path, content_original }
+function joinRel(dir, name) { return (dir ? dir.replace(/\/+$/, '') + '/' : '') + name; }
+
+function treeNewFile() {
+    var name = prompt('Name der neuen Datei (in /' + TREE_TARGET + '):', 'neu.md');
+    if (!name) return;
+    var path = joinRel(TREE_TARGET, name.trim());
+    postJson('/api/chat/shared/write', { path: path, content: '', create_only: true })
+        .then(function () { refreshFileTree(); openEditorForPath(path); })
+        .catch(function (e) { alert(e.message); });
+}
+
+function treeNewFolder() {
+    var name = prompt('Name des neuen Ordners (in /' + TREE_TARGET + '):');
+    if (!name) return;
+    var path = joinRel(TREE_TARGET, name.trim());
+    postJson('/api/chat/shared/mkdir', { path: path })
+        .then(function () { TREE_OPEN[TREE_TARGET] = true; refreshFileTree(); })
+        .catch(function (e) { alert(e.message); });
+}
+
+function treeRename(entry) {
+    var np = prompt('Neuer Name oder Pfad (relativ zum Arbeitsordner):', entry.path);
+    if (!np || np.trim() === entry.path) return;
+    np = np.trim();
+    if (np.indexOf('/') < 0 && entry.path.indexOf('/') >= 0) np = joinRel(entry.path.replace(/\/[^\/]*$/, ''), np);
+    postJson('/api/chat/shared/rename', { path: entry.path, new_path: np })
+        .then(function () {
+            if (EDITOR_FILE && EDITOR_FILE.path === entry.path) { EDITOR_FILE.path = np; document.getElementById('chat-editor-path').textContent = np; }
+            refreshFileTree();
+        })
+        .catch(function (e) { alert(e.message); });
+}
+
+function treeDelete(entry) {
+    if (!confirm('„' + entry.path + '“' + (entry.is_dir ? ' inkl. Inhalt' : '') + ' wirklich löschen?')) return;
+    postJson('/api/chat/shared/delete', { path: entry.path })
+        .then(function () {
+            if (EDITOR_FILE && EDITOR_FILE.path === entry.path) { EDITOR_DIRTY = false; closeEditor(); }
+            if (TREE_TARGET === entry.path || TREE_TARGET.indexOf(entry.path + '/') === 0) TREE_TARGET = '';
+            refreshFileTree();
+        })
+        .catch(function (e) { alert(e.message); });
+}
+
+function treeUploadFromInput(input) {
+    var items = window.HPUploader.fromFileList(input.files);
+    input.value = '';
+    treeUpload(items);
+}
+
+function treeUpload(items) {
+    if (!items || !items.length) return;
+    var extract = false;
+    if (window.HPUploader.hasArchives(items) && items.length <= 20) {
+        extract = confirm('Archive (ZIP/TAR) gefunden.\n\nOK = entpacken\nAbbrechen = als Datei hochladen');
+    }
+    var prog = document.getElementById('chat-files-progress');
+    prog.classList.remove('hidden');
+    prog.textContent = '⬆ ' + items.length + ' Datei(en) …';
+    window.HPUploader.upload(items, {
+        endpoint: '/api/chat/shared/upload',
+        fields: { target: TREE_TARGET, extract: extract ? '1' : '0' },
+        onProgress: function (pct, done, total) { prog.textContent = '⬆ ' + done + '/' + total + ' · ' + pct + ' %'; }
+    }).then(function (res) {
+        prog.textContent = '✓ ' + (res.saved + res.extracted) + ' Datei(en)' + (res.errors.length ? ' · ' + res.errors.length + ' Fehler' : '');
+        if (res.errors.length) alert(res.errors.slice(0, 10).join('\n'));
+        if (TREE_TARGET) TREE_OPEN[TREE_TARGET] = true;
+        refreshFileTree();
+        setTimeout(function () { prog.classList.add('hidden'); }, 4000);
+    }).catch(function (e) {
+        prog.textContent = '❌ ' + e.message;
+    });
+}
+
+function insertPathIntoChat(rel) {
+    var root = (state.sharedRoot || '').replace(/\/+$/, '');
+    var abs = rel ? root + '/' + rel : root;
+    var ta = document.getElementById('chat-textarea');
+    var start = ta.selectionStart || ta.value.length;
+    var before = ta.value.slice(0, start), after = ta.value.slice(start);
+    var ins = (before && !/\s$/.test(before) ? ' ' : '') + '`' + abs + '`' + (after && !/^\s/.test(after) ? ' ' : '');
+    ta.value = before + ins + after;
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = (before + ins).length;
+    autoResize(ta);
+}
+
+// Nach jeder Agent-Antwort: Baum aktualisieren und offene Datei auf Änderungen prüfen
+function afterAgentTurn() {
+    refreshFileTree();
+    checkEditorFileChanged();
+}
+
+// ---------------------------------------------------------------------
+//  Monaco-Editor
+// ---------------------------------------------------------------------
+var MONACO_READY = null, MONACO_EDITOR = null;
+var EDITOR_FILE = null;       // { path, content_original, mtime }
 var EDITOR_DIRTY = false;
 
-// --- Monaco-Init (AMD-Loader, lokal aus /static/vendor/monaco) ---
 function initMonaco() {
-    if (typeof require === 'undefined' || !require.config) {
-        // loader.js noch nicht geladen — re-try in 150ms
-        setTimeout(initMonaco, 150);
-        return;
-    }
-    // HA-Ingress: window.hpUrl() prepended ggf. den Token-Prefix vor den
-    // Pfad. Ohne diese Zeile lädt der Monaco-AMD-Loader sämtliche Module
-    // gegen die HA-Origin → 404 → Editor bleibt leer und das spätere
-    // MONACO_READY.then(...) wirft „Cannot read properties of null".
-    require.config({ paths: { vs: window.hpUrl('/static/vendor/monaco/vs') } });
-    MONACO_READY = new Promise(function(resolve) {
-        require(['vs/editor/editor.main'], function() {
-            // Theme an Portal-Dark/-Light anpassen.
-            // Farbwerte sind angelehnt an --bg-primary / --bg-secondary
-            // aus style.css, damit der Editor optisch im Portal-Look sitzt.
+    if (typeof require === 'undefined' || !require.config) { setTimeout(initMonaco, 150); return; }
+    // HA-Ingress: window.hpUrl() setzt ggf. den Token-Prefix vor den Pfad.
+    require.config({ paths: { vs: hpPath('/static/vendor/monaco/vs') } });
+    MONACO_READY = new Promise(function (resolve) {
+        require(['vs/editor/editor.main'], function () {
             try {
-                // Farben angelehnt an --bg-secondary / --border-soft aus
-                // style.css → Editor sitzt optisch in derselben „Schicht"
-                // wie das File-Tree-Panel rechts daneben.
                 monaco.editor.defineTheme('hermes-dark', {
                     base: 'vs-dark', inherit: true, rules: [],
                     colors: {
-                        'editor.background':             '#1a1d24',
-                        'editor.foreground':             '#e4e6eb',
-                        'editorLineNumber.foreground':   '#4a5060',
-                        'editorLineNumber.activeForeground': '#a0a8b8',
-                        'editor.lineHighlightBackground':'#22262f',
-                        'editor.lineHighlightBorder':    '#22262f',
-                        'editorCursor.foreground':       '#5cc8ff',
-                        'editor.selectionBackground':    '#2d5a78',
-                        'editor.inactiveSelectionBackground':'#234055',
-                        'editorGutter.background':       '#1a1d24',
-                        'editorWidget.background':       '#22262f',
-                        'editorWidget.border':           '#2a2e38',
-                        'editorIndentGuide.background':  '#2a2e38',
-                        'editorIndentGuide.activeBackground':'#3a3f4a',
-                        'scrollbarSlider.background':    '#3a3f4a99',
-                        'scrollbarSlider.hoverBackground':'#4a5060c0',
-                        'scrollbarSlider.activeBackground':'#5cc8ffc0',
+                        'editor.background': '#1a1d24', 'editor.foreground': '#e4e6eb',
+                        'editorLineNumber.foreground': '#4a5060', 'editorLineNumber.activeForeground': '#a0a8b8',
+                        'editor.lineHighlightBackground': '#22262f', 'editor.lineHighlightBorder': '#22262f',
+                        'editorCursor.foreground': '#5cc8ff', 'editor.selectionBackground': '#2d5a78',
+                        'editor.inactiveSelectionBackground': '#234055', 'editorGutter.background': '#1a1d24',
+                        'editorWidget.background': '#22262f', 'editorWidget.border': '#2a2e38',
+                        'editorIndentGuide.background': '#2a2e38', 'editorIndentGuide.activeBackground': '#3a3f4a',
+                        'scrollbarSlider.background': '#3a3f4a99', 'scrollbarSlider.hoverBackground': '#4a5060c0',
+                        'scrollbarSlider.activeBackground': '#5cc8ffc0',
                     }
                 });
                 monaco.editor.defineTheme('hermes-light', {
                     base: 'vs', inherit: true, rules: [],
                     colors: {
-                        'editor.background':             '#f8fafc',
-                        'editor.foreground':             '#1e293b',
-                        'editorLineNumber.foreground':   '#c0c8d4',
-                        'editorLineNumber.activeForeground': '#64748b',
-                        'editor.lineHighlightBackground':'#eef2f7',
-                        'editorCursor.foreground':       '#0284c7',
-                        'editor.selectionBackground':    '#bae6fd',
-                        'editorGutter.background':       '#f8fafc',
+                        'editor.background': '#f8fafc', 'editor.foreground': '#1e293b',
+                        'editorLineNumber.foreground': '#c0c8d4', 'editorLineNumber.activeForeground': '#64748b',
+                        'editor.lineHighlightBackground': '#eef2f7', 'editorCursor.foreground': '#0284c7',
+                        'editor.selectionBackground': '#bae6fd', 'editorGutter.background': '#f8fafc',
                     }
                 });
-            } catch (e) {}
+            } catch (e) { /* ignore */ }
             resolve();
         });
     });
 }
 
 function ensureMonacoEditor(language) {
-    return MONACO_READY.then(function() {
-        var host = document.getElementById('monaco-host');
+    if (!MONACO_READY) return Promise.reject(new Error('Editor wird noch geladen – bitte gleich nochmal versuchen.'));
+    return MONACO_READY.then(function () {
         if (!MONACO_EDITOR) {
-            MONACO_EDITOR = monaco.editor.create(host, {
+            MONACO_EDITOR = monaco.editor.create(document.getElementById('monaco-host'), {
                 value: '', language: language || 'plaintext',
                 theme: (document.documentElement.getAttribute('data-theme') === 'light') ? 'hermes-light' : 'hermes-dark',
                 automaticLayout: true, minimap: { enabled: false },
                 fontSize: 13, lineNumbers: 'on', tabSize: 2,
                 scrollBeyondLastLine: false, renderWhitespace: 'selection',
-                // Lange Zeilen umbrechen statt rechts abzuschneiden — das
-                // Editor-Pane im Chat ist schmal, und ohne Word-Wrap würde
-                // der Inhalt für den User unsichtbar werden. Wrap auch auf
-                // 'on' für hard limits, damit es bei jedem Spaltenmaß greift.
-                wordWrap: 'on',
-                wrappingStrategy: 'advanced',
-                wrappingIndent: 'same',
+                wordWrap: 'on', wrappingStrategy: 'advanced', wrappingIndent: 'same',
             });
-            MONACO_EDITOR.onDidChangeModelContent(function() {
+            MONACO_EDITOR.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, saveEditorFile);
+            MONACO_EDITOR.onDidChangeModelContent(function () {
                 if (!EDITOR_FILE) return;
                 var dirty = MONACO_EDITOR.getValue() !== EDITOR_FILE.content_original;
                 if (dirty !== EDITOR_DIRTY) {
@@ -1868,46 +2331,45 @@ function ensureMonacoEditor(language) {
 }
 
 function _detectLanguage(filename) {
-    var ext = (filename || '').split('.').pop().toLowerCase();
+    var lower = (filename || '').toLowerCase();
+    if (lower === 'dockerfile') return 'dockerfile';
+    if (lower === 'makefile') return 'makefile';
+    var ext = lower.split('.').pop();
     var map = {
-        py: 'python', js: 'javascript', mjs: 'javascript', ts: 'typescript', tsx: 'typescript',
-        jsx: 'javascript', json: 'json', yaml: 'yaml', yml: 'yaml', md: 'markdown',
-        html: 'html', htm: 'html', css: 'css', sh: 'shell', bash: 'shell',
-        sql: 'sql', toml: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini',
-        xml: 'xml', dockerfile: 'dockerfile',
+        py: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript',
+        jsx: 'javascript', json: 'json', yaml: 'yaml', yml: 'yaml', md: 'markdown', markdown: 'markdown',
+        html: 'html', htm: 'html', css: 'css', scss: 'scss', less: 'less', sh: 'shell', bash: 'shell', zsh: 'shell',
+        sql: 'sql', toml: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', env: 'ini',
+        xml: 'xml', svg: 'xml', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', c: 'c', h: 'c',
+        cpp: 'cpp', hpp: 'cpp', cs: 'csharp', php: 'php', rb: 'ruby', lua: 'lua', swift: 'swift',
+        r: 'r', ps1: 'powershell', bat: 'bat', vue: 'html', graphql: 'graphql',
     };
-    if (filename.toLowerCase() === 'dockerfile') return 'dockerfile';
     return map[ext] || 'plaintext';
 }
 
-// Klassifiziert eine Datei in 'image' / 'pdf' / 'code', damit
-// openEditorForPath den richtigen Viewer wählt.
 function _detectFileKind(name) {
     var ext = (name.split('.').pop() || '').toLowerCase();
-    if (['jpg','jpeg','png','gif','bmp','webp','svg','ico','avif'].indexOf(ext) >= 0) return 'image';
+    if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'avif'].indexOf(ext) >= 0) return 'image';
     if (ext === 'pdf') return 'pdf';
+    if (['mp4', 'webm', 'mov', 'mkv'].indexOf(ext) >= 0) return 'video';
+    if (['mp3', 'wav', 'ogg', 'flac', 'm4a'].indexOf(ext) >= 0) return 'audio';
     return 'code';
 }
 
-// Schaltet zwischen Monaco-Code-Editor (editierbar) und Medien-Vorschau
-// (read-only, für Bilder + PDFs) um. In 'media'-Mode wird der Save-Button
-// ausgeblendet, weil die Vorschau nicht editierbar ist.
 function _showEditorMode(mode) {
     var monacoHost = document.getElementById('monaco-host');
-    var mediaHost  = document.getElementById('media-host');
-    var saveBtn    = document.getElementById('chat-editor-save-btn');
-    if (mode === 'media') {
-        if (monacoHost) monacoHost.style.display = 'none';
-        if (mediaHost)  mediaHost.style.display = 'block';
-        if (saveBtn)    saveBtn.style.display = 'none';
-    } else {
-        if (monacoHost) monacoHost.style.display = '';
-        if (mediaHost)  { mediaHost.style.display = 'none'; mediaHost.innerHTML = ''; }
-        if (saveBtn)    saveBtn.style.display = '';
-    }
+    var mediaHost = document.getElementById('media-host');
+    var media = mode === 'media';
+    monacoHost.style.display = media ? 'none' : '';
+    mediaHost.style.display = media ? 'block' : 'none';
+    if (!media) mediaHost.innerHTML = '';
+    document.getElementById('chat-editor-save-btn').style.display = media ? 'none' : '';
+    document.getElementById('chat-editor-reload-btn').style.display = media ? 'none' : '';
 }
 
 function openEditorForPath(path) {
+    if (EDITOR_DIRTY && EDITOR_FILE && EDITOR_FILE.path !== path &&
+        !confirm('Ungespeicherte Änderungen in ' + EDITOR_FILE.path + ' verwerfen?')) return;
     var col = document.getElementById('chat-editor-col');
     var titleEl = document.getElementById('chat-editor-title');
     var pathEl = document.getElementById('chat-editor-path');
@@ -1917,297 +2379,172 @@ function openEditorForPath(path) {
     titleEl.textContent = '⏳ ' + fname;
     pathEl.textContent = path;
     statusEl.textContent = 'Lade …';
+    document.querySelectorAll('.chat-tree-node.active').forEach(function (n) { n.classList.remove('active'); });
+    var node = document.querySelector('.chat-tree-node[data-path="' + CSS.escape(path) + '"]');
+    if (node) node.classList.add('active');
 
     var kind = _detectFileKind(fname);
-
-    // ── Bild / PDF: Medien-Vorschau (read-only), kein Monaco-Laden ──
-    if (kind === 'image' || kind === 'pdf') {
-        EDITOR_FILE = null;
+    if (kind !== 'code') {
+        EDITOR_FILE = { path: path, media: true };
         EDITOR_DIRTY = false;
         _showEditorMode('media');
-        var mediaHost = document.getElementById('media-host');
-        var rawUrl = (window.hpUrl ? window.hpUrl('/api/chat/shared/raw') : '/api/chat/shared/raw')
-                   + '?path=' + encodeURIComponent(path);
-        if (kind === 'image') {
-            mediaHost.innerHTML =
-                '<img src="' + rawUrl.replace(/"/g, '&quot;') + '" ' +
-                'style="max-width:100%; height:auto; margin:auto; display:block; padding:12px;" ' +
-                'onload="document.getElementById(\'chat-editor-status\').textContent=\'🖼 Bildvorschau\';" ' +
-                'onerror="document.getElementById(\'chat-editor-status\').textContent=\'❌ Bild konnte nicht geladen werden\';">';
-        } else {
-            mediaHost.innerHTML =
-                '<embed src="' + rawUrl.replace(/"/g, '&quot;') + '" type="application/pdf" ' +
-                'style="width:100%; height:100%; min-height:600px; border:0;">';
-            statusEl.textContent = '📄 PDF-Vorschau';
-        }
-        titleEl.textContent = (kind === 'image' ? '🖼 ' : '📄 ') + fname;
+        var rawUrl = hpPath('/api/chat/shared/raw') + '?path=' + encodeURIComponent(path);
+        var host = document.getElementById('media-host');
+        var tags = {
+            image: '<img src="' + escapeAttr(rawUrl) + '" style="max-width:100%;height:auto;margin:auto;display:block;padding:12px;">',
+            pdf: '<embed src="' + escapeAttr(rawUrl) + '" type="application/pdf" style="width:100%;height:100%;min-height:600px;border:0;">',
+            video: '<video src="' + escapeAttr(rawUrl) + '" controls style="max-width:100%;margin:12px auto;display:block;"></video>',
+            audio: '<audio src="' + escapeAttr(rawUrl) + '" controls style="margin:24px auto;display:block;"></audio>',
+        };
+        host.innerHTML = tags[kind];
+        titleEl.textContent = { image: '🖼 ', pdf: '📕 ', video: '🎬 ', audio: '🎵 ' }[kind] + fname;
+        statusEl.textContent = 'Vorschau (nur lesen)';
         return;
     }
 
-    // ── Code / Text: Monaco-Editor (editierbar) ──
     _showEditorMode('code');
-    fetch('/api/chat/shared/read?path=' + encodeURIComponent(path), { cache: 'no-store' })
-        .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-        .then(function(res) {
-            if (!res.ok) {
-                statusEl.textContent = '❌ ' + (res.body.error || 'Fehler beim Laden');
-                titleEl.textContent = '❌ ' + path;
-                return;
-            }
-            var d = res.body;
-            return ensureMonacoEditor(_detectLanguage(d.name)).then(function(ed) {
-                EDITOR_FILE = { path: d.path, content_original: d.content };
+    api('/api/chat/shared/read?path=' + encodeURIComponent(path))
+        .then(function (d) {
+            return ensureMonacoEditor(_detectLanguage(d.name)).then(function (ed) {
+                EDITOR_FILE = { path: d.path, content_original: d.content, mtime: d.mtime };
                 EDITOR_DIRTY = false;
                 ed.setValue(d.content);
                 titleEl.textContent = '📄 ' + d.name;
-                statusEl.textContent = (d.size || 0) + ' Bytes · ' + (d.modified || '');
+                statusEl.textContent = formatBytes(d.size || 0) + ' · ' + (d.modified || '').replace('T', ' ').slice(0, 16);
                 document.getElementById('chat-editor-save-btn').disabled = true;
             });
         })
-        .catch(function(e) {
-            statusEl.textContent = '❌ ' + e;
+        .catch(function (e) {
+            titleEl.textContent = '❌ ' + fname;
+            statusEl.textContent = '❌ ' + e.message;
+            if (e.body && e.body.binary) {
+                statusEl.innerHTML = '❌ Binärdatei – <a href="' + escapeAttr(hpPath('/api/chat/shared/raw?download=1&path=' + encodeURIComponent(path))) + '">herunterladen</a>';
+            }
         });
 }
 
-function saveEditorFile() {
-    if (!EDITOR_FILE || !MONACO_EDITOR) return;
+function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function reloadEditorFile() {
+    if (!EDITOR_FILE || EDITOR_FILE.media) return;
+    if (EDITOR_DIRTY && !confirm('Ungespeicherte Änderungen verwerfen und neu laden?')) return;
+    EDITOR_DIRTY = false;
+    openEditorForPath(EDITOR_FILE.path);
+}
+
+function insertEditorPathIntoChat() { if (EDITOR_FILE) insertPathIntoChat(EDITOR_FILE.path); }
+
+function saveEditorFile(force) {
+    if (!EDITOR_FILE || EDITOR_FILE.media || !MONACO_EDITOR) return;
     var statusEl = document.getElementById('chat-editor-status');
     var content = MONACO_EDITOR.getValue();
     statusEl.textContent = '⏳ Speichere …';
-    fetch('/api/chat/shared/write', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: EDITOR_FILE.path, content: content })
-    })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, body: d }; }); })
-    .then(function(res) {
-        if (!res.ok) {
-            statusEl.textContent = '❌ ' + (res.body.error || 'Speichern fehlgeschlagen');
-            return;
-        }
+    postJson('/api/chat/shared/write', {
+        path: EDITOR_FILE.path, content: content,
+        expected_mtime: EDITOR_FILE.mtime, force: force === true,
+    }).then(function (d) {
         EDITOR_FILE.content_original = content;
+        EDITOR_FILE.mtime = d.mtime;
         EDITOR_DIRTY = false;
         document.getElementById('chat-editor-save-btn').disabled = true;
-        statusEl.textContent = '✓ Gespeichert (' + (res.body.bytes || 0) + ' Bytes)';
-    })
-    .catch(function(e) { statusEl.textContent = '❌ ' + e; });
+        statusEl.textContent = '✓ Gespeichert (' + formatBytes(d.bytes || 0) + ')';
+    }).catch(function (e) {
+        if (e.status === 409 && e.body && e.body.conflict) {
+            if (confirm('Die Datei wurde inzwischen geändert (z.B. von Hermes).\n\nOK = trotzdem überschreiben\nAbbrechen = nicht speichern')) {
+                saveEditorFile(true);
+                return;
+            }
+            statusEl.textContent = '⚠️ Nicht gespeichert – Datei wurde extern geändert (⟳ lädt neu)';
+            return;
+        }
+        statusEl.textContent = '❌ ' + e.message;
+    });
+}
+
+function checkEditorFileChanged() {
+    if (!EDITOR_FILE || EDITOR_FILE.media) return;
+    var path = EDITOR_FILE.path;
+    api('/api/chat/shared/stat?path=' + encodeURIComponent(path)).then(function (st) {
+        if (!EDITOR_FILE || EDITOR_FILE.path !== path || !st.exists) return;
+        if (Math.abs((st.mtime || 0) - (EDITOR_FILE.mtime || 0)) > 1) {
+            if (!EDITOR_DIRTY) {
+                openEditorForPath(path);
+                setTimeout(function () { document.getElementById('chat-editor-status').textContent = '↻ Von Hermes geändert – neu geladen'; }, 400);
+            } else {
+                document.getElementById('chat-editor-status').textContent = '⚠️ Datei wurde extern geändert – deine Änderungen sind noch nicht gespeichert';
+            }
+        }
+    }).catch(function () { /* ignore */ });
 }
 
 function closeEditor() {
     if (EDITOR_DIRTY && !confirm('Ungespeicherte Änderungen verwerfen?')) return;
     var editorCol = document.getElementById('chat-editor-col');
-    var chatArea = document.querySelector('.chat-area');
     editorCol.classList.remove('open');
-    // Inline-Flex-Styles vom Splitter-Drag zurücksetzen, damit Chat wieder
-    // die volle verfügbare Breite einnimmt (und der File-Tree rechts fix bleibt).
     editorCol.style.flex = '';
-    if (chatArea) chatArea.style.flex = '';
-    // Medien-Vorschau aufräumen (stoppt PDF-/Bild-Loads) und zurück auf
-    // Code-Modus, damit der nächste Datei-Klick sauber startet.
+    document.getElementById('chat-area').style.flex = '';
     _showEditorMode('code');
     EDITOR_FILE = null;
     EDITOR_DIRTY = false;
-    document.querySelectorAll('.chat-tree-node.active').forEach(function(n) { n.classList.remove('active'); });
+    document.querySelectorAll('.chat-tree-node.active').forEach(function (n) { n.classList.remove('active'); });
 }
 
-// --- Session-Sidebar (links) einklappen ------------------------------
+window.addEventListener('beforeunload', function (e) {
+    if (EDITOR_DIRTY) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------------------------------------------------------------------
+//  Layout: Seitenleisten einklappen + Splitter
+// ---------------------------------------------------------------------
 function toggleSessionSidebar() {
     var sb = document.getElementById('chat-sidebar');
     sb.classList.toggle('collapsed');
-    document.getElementById('chat-sidebar-toggle').textContent =
-        sb.classList.contains('collapsed') ? '›' : '‹';
-    // Splitter neu positionieren falls sichtbar
-    if (window.MONACO_EDITOR) MONACO_EDITOR.layout();
+    document.getElementById('chat-sidebar-toggle').textContent = sb.classList.contains('collapsed') ? '›' : '‹';
+    if (MONACO_EDITOR) MONACO_EDITOR.layout();
 }
 
-// --- Files-Tree (rechts) einklappen ---------------------------------
 function toggleFilesCol() {
     var col = document.getElementById('chat-files-col');
     col.classList.toggle('collapsed');
-    var collapsed = col.classList.contains('collapsed');
-    // Pfeil-Richtung: ‹ = öffnen (zeigt nach links, Klick klappt auf nach links),
-    // › = einklappen (zeigt nach rechts).
-    document.getElementById('chat-files-toggle-btn').textContent = collapsed ? '‹' : '›';
-    if (window.MONACO_EDITOR) MONACO_EDITOR.layout();
+    document.getElementById('chat-files-toggle-btn').textContent = col.classList.contains('collapsed') ? '‹' : '›';
+    if (MONACO_EDITOR) MONACO_EDITOR.layout();
 }
 
-// --- Splitter zwischen Chat-Area und Editor -------------------------
 (function initChatSplitter() {
     var splitter = document.getElementById('chat-splitter');
     var container = document.querySelector('.chat-container');
-    if (!splitter || !container) return;
-
-    function syncVisibility() {
-        var editor = document.getElementById('chat-editor-col');
-        if (editor && editor.classList.contains('open')) {
-            splitter.classList.add('visible');
-        } else {
-            splitter.classList.remove('visible');
-        }
-    }
-    // Beobachte den Editor-Open-State (durch MutationObserver auf den Class-Attr)
     var editorCol = document.getElementById('chat-editor-col');
-    if (editorCol) {
-        new MutationObserver(syncVisibility).observe(editorCol, { attributes: true, attributeFilter: ['class'] });
-        syncVisibility();
-    }
+    if (!splitter || !container || !editorCol) return;
+    function syncVisibility() { splitter.classList.toggle('visible', editorCol.classList.contains('open')); }
+    new MutationObserver(syncVisibility).observe(editorCol, { attributes: true, attributeFilter: ['class'] });
+    syncVisibility();
 
     var dragging = false;
-    splitter.addEventListener('mousedown', function(ev) {
+    splitter.addEventListener('mousedown', function (ev) {
         dragging = true;
         document.body.classList.add('chat-splitter-dragging');
         ev.preventDefault();
     });
-    document.addEventListener('mousemove', function(ev) {
+    document.addEventListener('mousemove', function (ev) {
         if (!dragging) return;
-        // Speichere CHAT/EDITOR als Verhältnis (flex-grow-Werte), NICHT als feste
-        // Pixel. So passt sich das Layout bei files-toggle automatisch an.
         var rect = container.getBoundingClientRect();
-        var chatArea = document.querySelector('.chat-area');
-        var editorCol = document.getElementById('chat-editor-col');
-        var sidebar = document.getElementById('chat-sidebar');
-        var sidebarW = sidebar ? sidebar.getBoundingClientRect().width : 0;
-        var filesCol = document.getElementById('chat-files-col');
-        var filesW = filesCol ? filesCol.getBoundingClientRect().width : 0;
-        var splitterW = 6;
-        var availW = Math.max(400, rect.width - sidebarW - splitterW - filesW);
-        // Splitter-Mitte: 200 …(avail-200) Pixel vom verfügbaren Bereich
+        var chatArea = document.getElementById('chat-area');
+        var sidebarW = document.getElementById('chat-sidebar').getBoundingClientRect().width;
+        var filesW = document.getElementById('chat-files-col').getBoundingClientRect().width;
+        var availW = Math.max(400, rect.width - sidebarW - 6 - filesW);
         var chatPx = Math.max(200, Math.min(availW - 200, ev.clientX - rect.left - sidebarW));
-        var editorPx = Math.max(200, availW - chatPx);
-        var chatRatio = chatPx / (chatPx + editorPx);
-        var editorRatio = 1 - chatRatio;
-        // flex-grow + flex-shrink=1 + basis=0 → wachsen/schrumpfen frei
+        var chatRatio = chatPx / availW;
         chatArea.style.flex = chatRatio.toFixed(3) + ' 1 0';
-        editorCol.style.flex = editorRatio.toFixed(3) + ' 1 0';
-        if (window.MONACO_EDITOR) MONACO_EDITOR.layout();
+        editorCol.style.flex = (1 - chatRatio).toFixed(3) + ' 1 0';
+        if (MONACO_EDITOR) MONACO_EDITOR.layout();
     });
-    document.addEventListener('mouseup', function() {
-        if (dragging) {
-            dragging = false;
-            document.body.classList.remove('chat-splitter-dragging');
-        }
+    document.addEventListener('mouseup', function () {
+        if (dragging) { dragging = false; document.body.classList.remove('chat-splitter-dragging'); }
     });
 })();
-
-function refreshFileTree() {
-    TREE_CACHE = {};
-    loadTreeNode('', document.getElementById('chat-files-body'), true);
-}
-
-function loadTreeNode(subpath, container, isRoot) {
-    fetch('/api/chat/shared/browse?path=' + encodeURIComponent(subpath || ''), { cache: 'no-store' })
-        .then(function(r) { return r.json(); })
-        .then(function(d) {
-            if (!d.exists) {
-                if (isRoot) {
-                    container.innerHTML = '<div class="chat-files-empty">' +
-                        'Kein Ordner freigegeben.<br>' +
-                        '<span style="font-size:0.78rem;">📁 Button im Chat-Input öffnet Dialog.</span></div>';
-                }
-                return;
-            }
-            if (isRoot) {
-                document.getElementById('chat-files-title').textContent = '📂 ' + (d.folder.split('/').pop() || d.folder);
-                container.innerHTML = '';
-            }
-            TREE_CACHE[subpath || ''] = { entries: d.entries };
-            d.entries.forEach(function(e) {
-                container.appendChild(renderTreeNode(e));
-            });
-            if (d.entries.length === 0 && isRoot) {
-                container.innerHTML = '<div class="chat-files-empty">Ordner ist leer.</div>';
-            }
-        })
-        .catch(function(err) {
-            if (isRoot) container.innerHTML = '<div class="chat-files-empty">Fehler: ' + err + '</div>';
-        });
-}
-
-function renderTreeNode(entry) {
-    var wrap = document.createElement('div');
-    wrap.className = 'chat-tree-wrap';
-    wrap.dataset.path = entry.path;
-
-    var node = document.createElement('div');
-    node.className = 'chat-tree-node';
-    node.dataset.path = entry.path;
-
-    if (entry.is_dir) {
-        var caret = document.createElement('span');
-        caret.className = 'chat-tree-icon';
-        caret.textContent = '▸';
-        node.appendChild(caret);
-        var emoji = document.createElement('span');
-        emoji.className = 'chat-tree-emoji';
-        emoji.textContent = '📁';
-        node.appendChild(emoji);
-        var label = document.createElement('span');
-        label.className = 'chat-tree-label';
-        label.textContent = entry.name;
-        node.appendChild(label);
-
-        var children = document.createElement('div');
-        children.className = 'chat-tree-children';
-        children.style.display = 'none';
-
-        node.addEventListener('click', function(ev) {
-            ev.stopPropagation();
-            var open = children.style.display !== 'none';
-            if (open) {
-                children.style.display = 'none';
-                caret.textContent = '▸';
-                emoji.textContent = '📁';
-            } else {
-                children.style.display = 'block';
-                caret.textContent = '▾';
-                emoji.textContent = '📂';
-                if (!children.dataset.loaded) {
-                    children.innerHTML = '<div class="chat-files-empty" style="padding:4px;">…</div>';
-                    fetch('/api/chat/shared/browse?path=' + encodeURIComponent(entry.path), { cache: 'no-store' })
-                        .then(function(r) { return r.json(); })
-                        .then(function(d) {
-                            children.innerHTML = '';
-                            (d.entries || []).forEach(function(c) { children.appendChild(renderTreeNode(c)); });
-                            children.dataset.loaded = '1';
-                        });
-                }
-            }
-        });
-        wrap.appendChild(node);
-        wrap.appendChild(children);
-    } else {
-        node.appendChild(Object.assign(document.createElement('span'), { className: 'chat-tree-icon', textContent: ''}));
-        var emoji = document.createElement('span');
-        emoji.className = 'chat-tree-emoji';
-        emoji.textContent = _emojiForType(entry.type);
-        node.appendChild(emoji);
-        var label = document.createElement('span');
-        label.className = 'chat-tree-label';
-        label.textContent = entry.name;
-        node.appendChild(label);
-        node.addEventListener('click', function(ev) {
-            ev.stopPropagation();
-            document.querySelectorAll('.chat-tree-node.active').forEach(function(n) { n.classList.remove('active'); });
-            node.classList.add('active');
-            openEditorForPath(entry.path);
-        });
-        wrap.appendChild(node);
-    }
-    return wrap;
-}
-
-function _emojiForType(t) {
-    return { folder: '📁', image: '🖼️', document: '📕', text: '📝', code: '📜',
-             video: '🎬', audio: '🎵' }[t] || '📄';
-}
-
-// Wenn der User den Shared-Folder über den Dialog ändert, Tree aktualisieren
-var _origSetSharedFolder = (typeof setSharedFolder === 'function') ? setSharedFolder : null;
-if (_origSetSharedFolder) {
-    window.setSharedFolder = function() {
-        var r = _origSetSharedFolder.apply(this, arguments);
-        setTimeout(refreshFileTree, 300);
-        return r;
-    };
-}
 </script>
 {% endblock %}

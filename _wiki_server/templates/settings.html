@@ -1075,7 +1075,12 @@
                 </label>
                 <label class="app-field">
                     <span>{{ t('settings.app.field.chat_timeout_sec') }}</span>
-                    <input id="app-chat_timeout_sec" class="app-input" type="number" min="30" max="1800" placeholder="300">
+                    <input id="app-chat_timeout_sec" class="app-input" type="number" min="30" max="7200" placeholder="300">
+                </label>
+                <label class="app-toggle" style="grid-column: 1 / -1;">
+                    <input type="checkbox" id="app-chat_yolo">
+                    <span>⚡ <strong>{{ t('settings.app.field.chat_yolo') }}</strong><br>
+                        <small style="color:var(--text-secondary);">{{ t('settings.app.field.chat_yolo_hint') }}</small></span>
                 </label>
                 <label class="app-field">
                     <span>{{ t('settings.app.field.briefing_script') }}</span>
@@ -1909,7 +1914,7 @@ var APP_FIELDS = [
     'language'
 ];
 // Boolean-Felder (Checkboxen) werden separat gehandhabt
-var APP_BOOL_FIELDS = ['show_wiki', 'show_news', 'show_briefing', 'show_aufgaben'];
+var APP_BOOL_FIELDS = ['show_wiki', 'show_news', 'show_briefing', 'show_aufgaben', 'chat_yolo'];
 
 function renderAppStatus(meta) {
     var banner = document.getElementById('app-status-banner');

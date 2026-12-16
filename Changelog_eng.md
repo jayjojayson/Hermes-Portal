@@ -16,6 +16,71 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.1] — 2026-12-16
+
+💬 **Chat now shows the real Hermes sessions + Explorer imports whole
+folders and ZIP archives.**
+
+### Added
+- **🗂️ Explorer: folder import** — new "Folder" button plus drag & drop
+  of whole folders (including subfolders). Large folders upload in
+  batches with a progress display.
+- **🗜️ Explorer: ZIP/TAR import** — archives (`.zip`, `.tar`,
+  `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`) can be extracted straight
+  into a folder of the same name. Paths outside the target, symlinks
+  and `__MACOSX` clutter are skipped.
+- **⬇ Explorer: download a folder as ZIP.**
+- **💬 Chat: Hermes sessions in the sidebar** — like the official Hermes
+  desktop app. The list is read directly from `~/.hermes/state.db`
+  (read-only), grouped by Today / Yesterday / Last 7 days, with search.
+  Compressed sessions show as one conversation. Cron, subagent and tool
+  sessions are hidden by default ("All sessions" toggle).
+- **💬 Chat: resume, rename, delete sessions** — messages are sent with
+  `hermes chat --resume` into the selected session. New sessions appear
+  in the list right away. "⌘ Resume" copies the matching terminal
+  command.
+- **⏹ Chat: real stop button** — actually stops the running Hermes
+  process (local and over SSH).
+- **⚙️ Chat: tool calls and reasoning** are shown as collapsible blocks.
+  Replies render as Markdown (code with copy button, tables, lists).
+  File paths in replies are clickable and open in the editor.
+- **📝 Chat: edit files** — file tree with new file, new folder, upload
+  (folders too), rename/move, delete, download and "insert path into
+  chat". The editor saves with Ctrl/Cmd+S, detects conflicts, reloads
+  files after each agent reply and previews images, PDFs, audio and
+  video.
+- **📎 Chat: attachments** are now stored in the exchange folder on the
+  VM (`chat-uploads/<date>/`) so Hermes can read them in SSH mode too.
+- **⚙️ New "Yolo mode" setting** (`chat_yolo`) — lets Hermes run
+  commands in the chat without asking. Default: off.
+
+### Changed
+- The old portal-own chats (`data/chat.db`) are no longer used. The file
+  is left in place and can be deleted.
+- Chat timeout can now be set up to 7200 seconds.
+- The chat page title uses the configured agent name.
+
+### Removed
+- **Portal-own task scheduler** — the background thread that was meant
+  to run tasks from `data/tasks.json` as shell commands had never been
+  started since v0.5.0. Scheduled tasks run exclusively as Hermes cron
+  jobs (`hermes cron`).
+
+### Fixed
+- **SSH mode:** a running chat blocked every other file access of the
+  portal until the reply was finished.
+- **Schedule calculation:** cron expressions were evaluated incorrectly;
+  at 11 pm the calculation could fail.
+- **Usage stats:** concurrent requests could corrupt `usage.json`.
+  Static files and polling are no longer counted.
+- **Quick prompts:** titles with a backslash (e.g. Windows paths)
+  caused an error.
+- **Wiki:** titles with quotes produced invalid YAML, extra frontmatter
+  fields were lost on edit. Empty slugs are rejected.
+- Removed duplicate methods, unused imports and dead code.
+
+---
+
 ## [1.4.0] — 2026-05-31
 
 📦 **HA add-on: pre-built image pull instead of local build →

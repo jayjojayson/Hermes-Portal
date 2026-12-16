@@ -82,6 +82,13 @@ DEFAULTS: Dict[str, Any] = {
                                                     # brauchen, bevor wir einen Timeout-Hinweis zeigen.
                                                     # Default: 5 min. LLM-Antworten mit Reasoning/Tools
                                                     # können länger dauern, gerade über SSH.
+    "chat_yolo":           False,                   # Hermes ohne Rückfragen Befehle ausführen lassen
+                                                    # (``hermes --yolo``). Im Portal gibt es keine
+                                                    # interaktive Freigabe – ohne Yolo lehnt Hermes
+                                                    # gefährliche Befehle im Chat ab.
+    "chat_session_source": "cli",                   # Quelle neuer Sessions (``--source``). "cli" =
+                                                    # erscheinen wie normale CLI-Sessions in
+                                                    # ``hermes sessions list`` und der Desktop-App.
 
     # --- Wiki: zusätzliche Kategorien --------------------------------------
     # Liste von Subordner-Namen unter wiki/ (zusätzlich zu entities/ und
@@ -271,7 +278,7 @@ class AppConfig:
     def chat_timeout_sec(self) -> int:
         try:
             v = int(self._values.get("chat_timeout_sec") or 300)
-            return max(30, min(v, 1800))  # zwischen 30s und 30min einklemmen
+            return max(30, min(v, 7200))  # zwischen 30s und 2h einklemmen
         except (TypeError, ValueError):
             return 300
 
