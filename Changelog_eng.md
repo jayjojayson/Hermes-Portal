@@ -16,6 +16,44 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.2] — 2026-12-16
+
+🧠 **Chat shows the active model and understands slash commands, Usage
+tab with monthly overview, Activity log no longer jumps.**
+
+### Added
+- **🧠 Chat: active model visible and switchable** — the model that will
+  write the next reply is shown next to the send button. Clicking it opens
+  the model picker with the same list as `/model` in Telegram (grouped by
+  provider, with search). Like in Telegram the choice applies to the
+  current session only, or is saved to Hermes' `config.yaml` with
+  "As default".
+- **⌨️ Chat: slash commands** — Hermes does not handle slash commands via
+  `hermes chat -q`, so the Portal implements them itself: `/new [title]`,
+  `/title`, `/model [name] [--global] [--provider p]`, `/reasoning`,
+  `/status`, `/usage`, `/retry`, `/stop`, `/restart` (restart the
+  gateway), `/yolo`, `/version` and `/help`. Typing `/` shows suggestions.
+  `//text` sends text that starts with "/" to Hermes unchanged.
+- **📅 Usage: history over 7, 30 or 90 days** — one bar per day, clicking
+  opens that day's details, plus usage by model for the whole period. The
+  date picker now goes back 90 days.
+
+### Fixed
+- **Activity:** scrolling up in the log jumped back to the end every
+  2.5 seconds. The log was rebuilt completely on every poll; now only new
+  lines are appended and the view stays put unless you are at the bottom.
+- **Chat:** the message list had no fixed height and never scrolled by
+  itself, so sessions opened at the first instead of the latest message
+  and the jump buttons (↑ start / ↓ end) stayed hidden. The buttons now
+  sit in the chat column above the input box.
+- **Usage:** "7 days" and "30 days" showed the same values and older days
+  were empty. Hermes rotates `agent.log` after a few MB and the Portal
+  only read its last 10,000 lines. All rotated log files are now read;
+  days the log no longer covers come from the per-session token totals in
+  `state.db`.
+
+---
+
 ## [1.4.1] — 2026-12-16
 
 💬 **Chat now shows the real Hermes sessions + Explorer imports whole

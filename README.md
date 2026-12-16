@@ -49,10 +49,12 @@ dark-mode web UI:
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
   - 📎 Attachments land in the exchange folder on the VM, so Hermes can read them in SSH mode too
   - 🎤 Voice input (Browser Web Speech API) · 📁 Server-side folder picker (or SMB mount path)
-  - `/new` and `/stop` are handled by the Portal; everything else is sent to Hermes as-is
+  - 🧠 Shows the active model; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
+  - ⌨️ Slash commands with suggestions: `/new [title]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` sends text starting with "/" unchanged)
+  - ↑↓ Jump to the start or end of a chat; sessions open at the latest message
   - Optional **Yolo mode** in Settings lets Hermes run commands without asking (the Portal has no approval dialogs)
-- **⚡ Activity** — Live log of all Hermes actions
-- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage stats, App config (with SSH key wizard), Support
+- **⚡ Activity** — Live log of all Hermes actions (stays where you scrolled)
+- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage stats (day details + 7/30/90-day history), App config (with SSH key wizard), Support
 - **🌐 UI in 4 languages** — English (default), German, Spanish, French (community-contributable JSON tables under `_wiki_server/i18n/`)
 
 ---

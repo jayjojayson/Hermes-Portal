@@ -16,6 +16,46 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.2] — 2026-12-16
+
+🧠 **Chat zeigt das aktive Modell und versteht Slash-Befehle,
+Usage-Tab mit Monatsübersicht, Activity-Log springt nicht mehr.**
+
+### Added
+- **🧠 Chat: aktives Modell sichtbar und wechselbar** — neben dem
+  Senden-Button steht das Modell, das die nächste Antwort schreibt. Ein
+  Klick öffnet die Modellauswahl mit derselben Liste wie `/model` in
+  Telegram (gruppiert nach Provider, mit Suche). Die Auswahl gilt wie in
+  Telegram nur für die aktuelle Session oder wird mit „Als Standard“ in
+  Hermes' `config.yaml` gespeichert.
+- **⌨️ Chat: Slash-Befehle** — Hermes kennt Slash-Befehle über
+  `hermes chat -q` nicht, deshalb setzt das Portal sie selbst um:
+  `/new [titel]`, `/title`, `/model [name] [--global] [--provider p]`,
+  `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`
+  (Gateway neu starten), `/yolo`, `/version` und `/help`. Beim Tippen von
+  `/` erscheinen Vorschläge. Mit `//text` geht Text, der mit „/“ beginnt,
+  unverändert an Hermes.
+- **📅 Usage: Verlauf über 7, 30 oder 90 Tage** — ein Balken pro Tag,
+  Klick öffnet die Details des Tages. Dazu Verbrauch nach Modell für den
+  ganzen Zeitraum. Der Datumswähler reicht jetzt 90 Tage zurück.
+
+### Fixed
+- **Activity:** Beim Hochscrollen im Log sprang die Ansicht alle
+  2,5 Sekunden wieder ans Ende. Das Log wurde bei jedem Abruf komplett
+  neu aufgebaut; jetzt kommen nur neue Zeilen dazu, und die Ansicht bleibt
+  stehen, solange man nicht ganz unten ist.
+- **Chat:** Die Nachrichtenliste hatte keine feste Höhe und scrollte nie
+  selbst. Deshalb öffneten Sessions beim ersten statt beim letzten
+  Beitrag und die Sprung-Buttons (↑ Anfang / ↓ Ende) blieben unsichtbar.
+  Die Buttons sitzen jetzt in der Chat-Spalte über dem Eingabefeld.
+- **Usage:** „7 Tage“ und „30 Tage“ zeigten dieselben Werte und ältere
+  Tage waren leer. Hermes rotiert `agent.log` nach wenigen MB, und das
+  Portal las davon nur die letzten 10.000 Zeilen. Jetzt werden alle
+  rotierten Log-Dateien ausgewertet; Tage, die das Log nicht mehr abdeckt,
+  kommen aus den Token-Summen der Sessions in `state.db`.
+
+---
+
 ## [1.4.1] — 2026-12-16
 
 💬 **Chat zeigt jetzt die echten Hermes-Sessions + Explorer importiert

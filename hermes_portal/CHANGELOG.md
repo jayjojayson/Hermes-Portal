@@ -3,6 +3,19 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.2
+
+- **🧠 Chat zeigt das aktive Modell** und wechselt es wie `/model` in
+  Telegram (nur für die Session oder als Standard).
+- **⌨️ Slash-Befehle im Chat**: `/new`, `/title`, `/model`,
+  `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`,
+  `/yolo`, `/version`, `/help`, mit Vorschlägen beim Tippen.
+- **↑↓ Sprung-Buttons im Chat** funktionieren wieder, Sessions öffnen
+  beim neuesten Beitrag.
+- **📅 Usage mit Verlauf über 7/30/90 Tage**, die Werte für 7 und 30
+  Tage stimmen jetzt.
+- **⚡ Activity-Log** springt beim Hochscrollen nicht mehr ans Ende.
+
 ## 1.4.1
 
 - **💬 Chat zeigt die Hermes-Sessions** in der Seitenleiste (wie die

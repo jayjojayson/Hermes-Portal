@@ -51,10 +51,12 @@ zur Verfügung:
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
   - 📎 Anhänge landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
   - 🎤 Spracheingabe (Browser Web Speech API) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
-  - `/new` und `/stop` erledigt das Portal, alles andere geht unverändert an Hermes
+  - 🧠 Zeigt das aktive Modell; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
+  - ⌨️ Slash-Befehle mit Vorschlägen: `/new [titel]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` schickt Text mit „/“ unverändert)
+  - ↑↓ Zum Anfang oder Ende eines Chats springen; Sessions öffnen beim neuesten Beitrag
   - Optionaler **Yolo-Modus** in den Settings lässt Hermes Befehle ohne Rückfrage ausführen (das Portal hat keine Freigabe-Dialoge)
-- **⚡ Aktivität** — Live-Log aller Hermes-Aktionen
-- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage-Stats, App-Config (mit SSH-Key-Wizard), Support
+- **⚡ Aktivität** — Live-Log aller Hermes-Aktionen (bleibt stehen, wo du hingescrollt hast)
+- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage-Stats (Tagesdetails + Verlauf über 7/30/90 Tage), App-Config (mit SSH-Key-Wizard), Support
 
 ---
 
@@ -466,7 +468,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 ### Vollständige Routen-Liste
 
 <details>
-<summary><strong>95 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
+<summary><strong>100 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
 
 | Methode | Pfad |
 |---------|------|
@@ -482,15 +484,20 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/briefing/info` |
 | GET | `/api/briefing/render` |
 | POST | `/api/briefing/run` |
+| POST | `/api/chat/command` |
 | GET | `/api/chat/jobs` |
 | GET | `/api/chat/jobs/<job_id>` |
 | POST | `/api/chat/jobs/<job_id>/stop` |
+| GET | `/api/chat/model` |
+| POST | `/api/chat/model` |
+| GET | `/api/chat/models` |
 | GET | `/api/chat/picker/browse` |
 | POST | `/api/chat/send` |
 | GET | `/api/chat/sessions` |
 | POST | `/api/chat/sessions/<session_id>/delete` |
 | GET | `/api/chat/sessions/<session_id>/messages` |
 | POST | `/api/chat/sessions/<session_id>/rename` |
+| POST | `/api/chat/sessions/<session_id>/settings` |
 | GET | `/api/chat/shared/browse` |
 | POST | `/api/chat/shared/delete` |
 | POST | `/api/chat/shared/folder` |

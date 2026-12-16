@@ -329,6 +329,15 @@ class _LocalBackend:
         except OSError:
             return None
 
+    def read_range(self, path: str, offset: int, max_bytes: int) -> Optional[bytes]:
+        """Liest höchstens ``max_bytes`` ab Byte-Position ``offset``."""
+        try:
+            with open(path, "rb") as f:
+                f.seek(max(0, int(offset)))
+                return f.read(max(0, int(max_bytes)))
+        except OSError:
+            return None
+
     def write_bytes(self, path: str, data: bytes) -> bool:
         try:
             p = Path(path)
@@ -740,6 +749,17 @@ class _SSHBackend:
             except Exception:
                 return None
 
+    def read_range(self, path: str, offset: int, max_bytes: int) -> Optional[bytes]:
+        if not self._ensure_connected() or self._sftp is None:
+            return None
+        with self._lock:
+            try:
+                with self._sftp.open(path, "rb") as f:
+                    f.seek(max(0, int(offset)))
+                    return f.read(max(0, int(max_bytes)))
+            except Exception:
+                return None
+
     def write_bytes(self, path: str, data: bytes) -> bool:
         if not self._ensure_connected() or self._sftp is None:
             return False
@@ -851,6 +871,8 @@ class HermesClient:
     def stat(self, path: str) -> Optional[FileStat]:                    return self._backend().stat(path)
     def tail(self, path: str, n: int = 200) -> List[str]:               return self._backend().tail(path, n)
     def read_bytes(self, path: str) -> Optional[bytes]:                 return self._backend().read_bytes(path)
+    def read_range(self, path: str, offset: int, max_bytes: int) -> Optional[bytes]:
+        return self._backend().read_range(path, offset, max_bytes)
     def write_bytes(self, path: str, data: bytes) -> bool:              return self._backend().write_bytes(path, data)
     def glob(self, dir_path: str, pattern: str) -> List[str]:           return self._backend().glob(dir_path, pattern)
     def walk(self, path: str) -> Iterator[Tuple[str, List[str], List[str]]]:

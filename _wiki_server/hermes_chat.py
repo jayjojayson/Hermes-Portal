@@ -29,7 +29,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from config import get_config
+from config import DATA_DIR, get_config
 from hermes_client import get_client
 
 
@@ -77,6 +77,10 @@ def session_rows(con, where="", params=(), limit=1000):
                %(model)s AS model, %(parent)s AS parent_id,
                %(archived)s AS archived, %(pinned)s AS pinned, %(cwd)s AS cwd,
                %(pend)s AS parent_end_reason,
+               %(tin)s AS input_tokens, %(tout)s AS output_tokens,
+               %(tcr)s AS cache_read_tokens, %(tcw)s AS cache_write_tokens,
+               %(trs)s AS reasoning_tokens, %(calls)s AS api_call_count,
+               %(cost)s AS estimated_cost_usd,
                (SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id) AS last_active,
                (SELECT substr(m.content, 1, 200) FROM messages m
                  WHERE m.session_id = s.id AND m.role = 'user'
@@ -93,6 +97,10 @@ def session_rows(con, where="", params=(), limit=1000):
         "model": col("model", sc), "parent": col("parent_session_id", sc),
         "archived": col("archived", sc), "pinned": col("pinned", sc),
         "cwd": col("cwd", sc), "pend": pend, "join": join, "where": where,
+        "tin": col("input_tokens", sc), "tout": col("output_tokens", sc),
+        "tcr": col("cache_read_tokens", sc), "tcw": col("cache_write_tokens", sc),
+        "trs": col("reasoning_tokens", sc), "calls": col("api_call_count", sc),
+        "cost": col("estimated_cost_usd", sc),
         "limit": int(limit),
     }
     return [dict(r) for r in con.execute(sql, params)]
@@ -242,25 +250,42 @@ def _python_candidates() -> List[str]:
     ]
 
 
-def _run_reader(*args: str, timeout: int = 30) -> Dict[str, Any]:
-    """Führt das Leseskript auf dem Agent-Host aus und liefert das JSON."""
+def run_host_script(script: str, *args: str, timeout: int = 30,
+                    hermes_python_first: bool = False, what: str = "Hermes-Daten") -> Dict[str, Any]:
+    """Führt ein kleines Python-Skript auf dem Agent-Host aus und liefert sein JSON.
+
+    Das Skript muss als letzte Zeile genau ein JSON-Objekt ausgeben. Mit
+    ``hermes_python_first`` wird zuerst das Python aus Hermes' eigenem venv
+    probiert (nötig, wenn das Skript ``hermes_cli`` importiert).
+    """
     client = get_client()
-    key = f"{client.mode}:{get_config().agent_host}"
-    candidates = [_PYTHON_CACHE[key]] if key in _PYTHON_CACHE else _python_candidates()
+    key = f"{client.mode}:{get_config().agent_host}:{int(hermes_python_first)}"
+    if key in _PYTHON_CACHE:
+        candidates = [_PYTHON_CACHE[key]]
+    else:
+        candidates = _python_candidates()
+        if hermes_python_first:
+            candidates = candidates[1:3] + [candidates[0], candidates[3]]
     last_err = ""
     for py in candidates:
-        res = client.run([py, "-c", _READER_SCRIPT, *args], timeout=timeout)
+        res = client.run([py, "-c", script, *args], timeout=timeout)
         out = (res.stdout or "").strip()
-        if out.startswith("{"):
+        last = out.splitlines()[-1] if out else ""
+        if last.startswith("{"):
             _PYTHON_CACHE[key] = py
             try:
-                return json.loads(out.splitlines()[-1] if "\n" in out else out)
+                return json.loads(last)
             except ValueError as ex:
                 return {"error": f"Ungültige Antwort vom Agent-Host: {ex}"}
-        last_err = (res.stderr or res.stdout or "").strip()[:300]
+        last_err = (res.stderr or res.stdout or "").strip()[-300:]
     _PYTHON_CACHE.pop(key, None)
-    return {"error": "Konnte Hermes-Sessions nicht lesen (kein Python 3 auf dem "
+    return {"error": f"Konnte {what} nicht lesen (kein passendes Python 3 auf dem "
                      f"Agent-Host gefunden?) {last_err}".strip(), "code": "nopython"}
+
+
+def _run_reader(*args: str, timeout: int = 30) -> Dict[str, Any]:
+    """Führt das Leseskript für ``state.db`` auf dem Agent-Host aus."""
+    return run_host_script(_READER_SCRIPT, *args, timeout=timeout, what="Hermes-Sessions")
 
 
 def list_sessions(limit: int = 100, show_all: bool = False) -> Dict[str, Any]:
@@ -299,9 +324,244 @@ def delete_session(session_id: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Modell-Auswahl (/model) und Session-Einstellungen
+# ---------------------------------------------------------------------------
+#
+# Hermes kennt im One-Shot-Modus (``chat -Q -q``) keine Slash-Befehle – der
+# Text würde wörtlich ans Modell gehen. Das Portal setzt die wichtigsten
+# Befehle deshalb selbst um:
+#
+# * Modellliste und Auflösung („glm“ → ``z-ai/glm-5.2`` bei OpenRouter) über
+#   Hermes' eigene Funktionen (``hermes_cli.model_switch``) – exakt dieselbe
+#   Liste wie der /model-Picker in Telegram.
+# * ``/model <name>`` gilt wie in Telegram nur für die aktuelle Session: das
+#   Portal merkt es sich und übergibt bei jeder Nachricht ``-m``/``--provider``.
+# * ``/model <name> --global`` schreibt ``model.default``/``model.provider``
+#   per ``hermes config set`` in die config.yaml.
+
+_MODEL_SCRIPT = r"""
+import json, os, sys
+home = sys.argv[2]
+os.environ.setdefault("HERMES_HOME", home)
+for p in (os.path.join(home, "hermes-agent"),):
+    if os.path.isdir(p) and p not in sys.path:
+        sys.path.insert(0, p)
+
+
+def out(obj):
+    sys.stdout.write("\n" + json.dumps(obj, ensure_ascii=False, default=str) + "\n")
+
+
+def load_cfg():
+    import yaml
+    path = os.path.join(home, "config.yaml")
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        cfg = {}
+    m = cfg.get("model") or {}
+    if isinstance(m, str):
+        m = {"default": m}
+    return cfg, m
+
+
+def custom(cfg):
+    try:
+        from hermes_cli.config import get_compatible_custom_providers
+        return get_compatible_custom_providers(cfg)
+    except Exception:
+        return cfg.get("custom_providers")
+
+
+def act_list(refresh):
+    cfg, m = load_cfg()
+    from hermes_cli.model_switch import list_picker_providers
+    if refresh:
+        try:
+            from hermes_cli.models import clear_provider_models_cache
+            clear_provider_models_cache()
+        except Exception:
+            pass
+    excl = (cfg.get("model_catalog") or {}).get("excluded_providers")
+    provs = list_picker_providers(
+        current_provider=m.get("provider", "") or "", current_base_url=m.get("base_url", "") or "",
+        current_model=m.get("default", "") or "", user_providers=cfg.get("providers"),
+        custom_providers=custom(cfg), max_models=80,
+        excluded_providers=excl if isinstance(excl, list) else None)
+    res = []
+    for p in provs:
+        res.append({"slug": p.get("slug"), "name": p.get("name") or p.get("slug"),
+                    "models": list(p.get("models") or [])[:80],
+                    "total_models": p.get("total_models"),
+                    "is_current": bool(p.get("is_current"))})
+    out({"providers": res, "current": {"model": m.get("default", ""), "provider": m.get("provider", "")}})
+
+
+def act_resolve(model, provider, cur_model, cur_provider):
+    cfg, m = load_cfg()
+    from hermes_cli.model_switch import switch_model
+    r = switch_model(raw_input=model, current_provider=cur_provider or m.get("provider", "") or "",
+                     current_model=cur_model or m.get("default", "") or "",
+                     current_base_url=m.get("base_url", "") or "", explicit_provider=provider or "",
+                     user_providers=cfg.get("providers"), custom_providers=custom(cfg))
+    if not r.success:
+        out({"ok": False, "error": r.error_message or "Modell nicht gefunden"})
+        return
+    out({"ok": True, "model": r.new_model, "provider": r.target_provider,
+         "base_url": r.base_url or "", "api_mode": r.api_mode or "",
+         "label": r.provider_label or "", "warning": r.warning_message or ""})
+
+
+try:
+    a = sys.argv[1]
+    if a == "list":
+        act_list(len(sys.argv) > 3 and sys.argv[3] == "1")
+    elif a == "resolve":
+        act_resolve(*sys.argv[3:7])
+    else:
+        out({"error": "unbekannte Aktion"})
+except ImportError as ex:
+    out({"error": "Hermes-Module nicht importierbar: %s" % ex, "code": "noimport"})
+except Exception as ex:
+    out({"error": "%s: %s" % (type(ex).__name__, ex)})
+"""
+
+_MODEL_LIST_CACHE: Dict[str, Any] = {"at": 0.0, "data": None}
+_SETTINGS_FILE = DATA_DIR / "chat_session_settings.json"
+_SETTINGS_LOCK = threading.Lock()
+REASONING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+
+def current_model() -> Dict[str, str]:
+    """Liest das Standardmodell aus ``config.yaml`` des Agent-Hosts."""
+    import yaml
+    raw = get_client().read_text(get_config().hermes_path("config.yaml"))
+    try:
+        cfg = yaml.safe_load(raw or "") or {}
+    except yaml.YAMLError:
+        cfg = {}
+    m = cfg.get("model") if isinstance(cfg, dict) else None
+    if isinstance(m, str):
+        m = {"default": m}
+    m = m if isinstance(m, dict) else {}
+    agent = cfg.get("agent") if isinstance(cfg, dict) else None
+    return {
+        "model": str(m.get("default") or ""),
+        "provider": str(m.get("provider") or ""),
+        "reasoning": str((agent or {}).get("reasoning_effort") or "") if isinstance(agent, dict) else "",
+    }
+
+
+def list_models(refresh: bool = False) -> Dict[str, Any]:
+    now = time.time()
+    if not refresh and _MODEL_LIST_CACHE["data"] and now - _MODEL_LIST_CACHE["at"] < 300:
+        return _MODEL_LIST_CACHE["data"]
+    res = run_host_script(_MODEL_SCRIPT, "list", get_config().hermes_home, "1" if refresh else "0",
+                          timeout=60, hermes_python_first=True, what="die Modellliste")
+    if not res.get("error"):
+        _MODEL_LIST_CACHE.update(at=now, data=res)
+    return res
+
+
+def resolve_model(model: str, provider: str = "", base: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Löst Kurznamen/Aliase wie Hermes' /model auf (ohne etwas zu speichern)."""
+    base = base or {}
+    res = run_host_script(_MODEL_SCRIPT, "resolve", get_config().hermes_home, model, provider or "",
+                          base.get("model", ""), base.get("provider", ""),
+                          timeout=60, hermes_python_first=True, what="das Modell")
+    if res.get("code") in ("noimport", "nopython"):
+        # Hermes-Interna nicht erreichbar → Eingabe unverändert übernehmen,
+        # Hermes prüft sie dann beim nächsten Aufruf selbst.
+        return {"ok": True, "model": model, "provider": provider, "unchecked": True}
+    return res
+
+
+def set_global_model(resolved: Dict[str, Any]) -> Dict[str, Any]:
+    """Schreibt das Modell als Standard in Hermes' config.yaml."""
+    client = get_client()
+    steps = [["config", "set", "model.default", resolved["model"]]]
+    if resolved.get("provider"):
+        steps.append(["config", "set", "model.provider", resolved["provider"]])
+    if not resolved.get("unchecked"):
+        if resolved.get("base_url"):
+            steps.append(["config", "set", "model.base_url", resolved["base_url"]])
+        else:
+            steps.append(["config", "unset", "model.base_url"])
+        if resolved.get("api_mode"):
+            steps.append(["config", "set", "model.api_mode", resolved["api_mode"]])
+        else:
+            steps.append(["config", "unset", "model.api_mode"])
+    for args in steps:
+        res = client.hermes(args, timeout=30)
+        if not res.ok and args[1] == "set":
+            return {"ok": False, "error": (res.stderr or res.stdout or "config set fehlgeschlagen").strip()[:400]}
+    _MODEL_LIST_CACHE.update(at=0.0, data=None)
+    return {"ok": True}
+
+
+def _load_settings() -> Dict[str, Dict[str, Any]]:
+    try:
+        data = json.loads(_SETTINGS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def session_settings(session_id: Optional[str]) -> Dict[str, Any]:
+    """Portal-seitige Einstellungen einer Session (Modell, Provider, Reasoning)."""
+    if not session_id:
+        return {}
+    with _SETTINGS_LOCK:
+        return dict(_load_settings().get(session_id) or {})
+
+
+def update_session_settings(session_id: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+    with _SETTINGS_LOCK:
+        data = _load_settings()
+        cur = dict(data.get(session_id) or {})
+        for k, v in patch.items():
+            if v in (None, ""):
+                cur.pop(k, None)
+            else:
+                cur[k] = v
+        if cur:
+            cur["updated"] = time.time()
+            data[session_id] = cur
+        else:
+            data.pop(session_id, None)
+        # Alte Einträge begrenzen
+        if len(data) > 500:
+            for sid in sorted(data, key=lambda k: data[k].get("updated", 0))[:len(data) - 500]:
+                data.pop(sid, None)
+        tmp = _SETTINGS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(_SETTINGS_FILE)
+        return cur
+
+
+def clean_settings(raw: Any) -> Dict[str, str]:
+    """Prüft die vom Browser gesendeten Einstellungen für eine neue Session."""
+    out: Dict[str, str] = {}
+    if not isinstance(raw, dict):
+        return out
+    for key in ("model", "provider"):
+        val = str(raw.get(key) or "").strip()
+        if val and len(val) <= 200 and not val.startswith("-"):
+            out[key] = val
+    lvl = str(raw.get("reasoning") or "").strip().lower()
+    if lvl in REASONING_LEVELS:
+        out["reasoning"] = lvl
+    return out
+
+
 class ChatJob:
-    def __init__(self, message: str, session_id: Optional[str], cwd: Optional[str]):
+    def __init__(self, message: str, session_id: Optional[str], cwd: Optional[str],
+                 settings: Optional[Dict[str, str]] = None, title: str = ""):
         self.id = uuid.uuid4().hex[:12]
+        self.settings = dict(settings or {})
+        self.title = title
         self.message = message
         self.session_id = session_id
         self.is_new = session_id is None
@@ -320,6 +580,7 @@ class ChatJob:
             "job_id": self.id, "status": self.status, "session_id": self.session_id,
             "is_new": self.is_new, "reply": self.reply, "error": self.error,
             "message": self.message, "elapsed": round((self.finished or time.time()) - self.started, 1),
+            "model": self.settings.get("model", ""),
         }
 
 
@@ -376,16 +637,23 @@ def stop_job(job_id: str) -> bool:
     return True
 
 
-def _build_argv(job: ChatJob, with_source: bool = True) -> List[str]:
+def _build_argv(job: ChatJob, skip: frozenset = frozenset()) -> List[str]:
     cfg = get_config()
     argv = [cfg.hermes_bin]
     if cfg.get("chat_yolo", False):
         argv.append("--yolo")
     argv += ["chat", "-Q", "-q", job.message]
-    if with_source:
+    if "--source" not in skip:
         source = str(cfg.get("chat_session_source") or "cli").strip()
         if source:
             argv += ["--source", source]
+    st = job.settings
+    if st.get("model") and "--model" not in skip:
+        argv += ["-m", st["model"]]
+        if st.get("provider"):
+            argv += ["--provider", st["provider"]]
+    if st.get("reasoning") and "--reasoning" not in skip:
+        argv += ["--reasoning", st["reasoning"]]
     if job.session_id:
         argv += ["--resume", job.session_id]
     return argv
@@ -431,12 +699,12 @@ def _run_job(job: ChatJob) -> None:
     client = get_client()
     timeout = cfg.chat_timeout_sec
     attempts = 0
-    with_source = True
+    skip: set = set()
     try:
         while True:
             attempts += 1
             try:
-                job._handle = client.spawn(_build_argv(job, with_source), cwd=job.cwd)
+                job._handle = client.spawn(_build_argv(job, frozenset(skip)), cwd=job.cwd)
             except FileNotFoundError as ex:
                 job.status, job.error = "error", _friendly_error(job, 127, str(ex), timeout)
                 return
@@ -456,12 +724,15 @@ def _run_job(job: ChatJob) -> None:
                 job.status = "stopped"
                 job.reply = _clean_reply(out)
                 return
-            if res.returncode != 0 and attempts == 1:
+            if res.returncode != 0 and attempts <= 3:
                 low = err.lower()
-                # Ältere Hermes-Versionen kennen ``--source`` noch nicht.
-                if with_source and "--source" in err and ("unrecognized" in low or "no such option" in low):
-                    with_source = False
-                    continue
+                # Ältere Hermes-Versionen kennen manche Optionen noch nicht.
+                if "unrecognized" in low or "no such option" in low:
+                    unknown = [o for o in ("--source", "--reasoning", "--model", "--provider")
+                               if o in err and o not in skip]
+                    if unknown:
+                        skip.update("--model" if o == "--provider" else o for o in unknown)
+                        continue
                 # Abgebrochener Turn blockiert das Fortsetzen (Exit 3) → quittieren, neu versuchen.
                 if res.returncode == 3 and job.session_id and not job.is_new:
                     client.hermes(["sessions", "discard", job.session_id, "--yes"], timeout=30)
@@ -477,13 +748,26 @@ def _run_job(job: ChatJob) -> None:
     finally:
         if job.session_id is None and job.status in ("done", "stopped"):
             job.session_id = find_session_for_prompt(job.message)
+        if job.is_new and job.session_id:
+            # Einstellungen und Titel (/new <titel>) an die neue Session hängen
+            try:
+                if job.settings:
+                    update_session_settings(job.session_id, job.settings)
+                if job.title:
+                    rename_session(job.session_id, job.title)
+            except Exception:
+                pass
         job.finished = time.time()
         job._handle = None
         _cleanup_jobs()
 
 
-def start_job(message: str, session_id: Optional[str], cwd: Optional[str]) -> ChatJob:
-    job = ChatJob(message, session_id, cwd)
+def start_job(message: str, session_id: Optional[str], cwd: Optional[str],
+              settings: Optional[Dict[str, str]] = None, title: str = "") -> ChatJob:
+    if session_id and settings is None:
+        settings = {k: v for k, v in session_settings(session_id).items()
+                    if k in ("model", "provider", "reasoning")}
+    job = ChatJob(message, session_id, cwd, settings=settings, title=title)
     with _JOBS_LOCK:
         _JOBS[job.id] = job
     threading.Thread(target=_run_job, args=(job,), daemon=True, name=f"chat-{job.id}").start()

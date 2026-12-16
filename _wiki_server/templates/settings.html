@@ -1561,7 +1561,7 @@
 
                 <!-- Block 2: Token-Verbrauch heute -->
                 <div class="usage-block">
-                    <div class="usage-block-title">🧮 Token-Verbrauch (heute)</div>
+                    <div class="usage-block-title">🧮 Token-Verbrauch (<span id="usage-day-label">heute</span>)</div>
                     <div class="usage-stats compact">
                         <div class="usage-stat-card compact">
                             <div class="stat-value" id="stat-tok-total">—</div>
@@ -1584,6 +1584,7 @@
                             <div class="stat-label">API Calls</div>
                         </div>
                     </div>
+                    <div class="usage-src-hint" id="usage-src-hint"></div>
                 </div>
 
                 <!-- Block 3: Zeitraum-Verbrauch (7d + 30d) — bewusst
@@ -1612,14 +1613,35 @@
                 </div>
             </div>
 
+            <!-- Verlauf über mehrere Tage (v1.4.2): ein Balken pro Tag, Klick
+                 öffnet den Tag. Ältere Tage kommen aus den Session-Summen in
+                 state.db, weil Hermes das agent.log nach wenigen MB rotiert. -->
+            <div class="usage-chart-card" style="margin-top:1rem;">
+                <div class="usage-chart-head">
+                    <h4>📅 Verlauf: <span id="usage-range-label">30 Tage</span></h4>
+                    <div class="usage-range-switch">
+                        <button type="button" class="udn-btn" data-days="7" onclick="loadUsageOverview(7)">7 T</button>
+                        <button type="button" class="udn-btn active" data-days="30" onclick="loadUsageOverview(30)">30 T</button>
+                        <button type="button" class="udn-btn" data-days="90" onclick="loadUsageOverview(90)">90 T</button>
+                    </div>
+                </div>
+                <div class="usage-range-sum" id="usage-range-sum">…</div>
+                <div id="usage-day-bars" class="usage-day-bars"></div>
+                <div class="usage-range-note" id="usage-range-note"></div>
+                <details class="usage-range-models">
+                    <summary>🤖 Verbrauch nach Modell im Zeitraum</summary>
+                    <div id="usage-range-models"></div>
+                </details>
+            </div>
+
             <!-- Modell-Tabelle -->
-            <div style="margin-top:1.5rem; margin-bottom:0.5rem; font-size:0.82rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.05em;">🤖 Verbrauch nach Modell</div>
+            <div style="margin-top:1.5rem; margin-bottom:0.5rem; font-size:0.82rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.05em;">🤖 Verbrauch nach Modell (<span id="usage-model-day">heute</span>)</div>
             <div id="usage-model-table" style="margin-bottom:1.5rem;"></div>
 
             <!-- Token-Verlauf als Linien-Chart -->
             <div class="usage-chart-card">
                 <div class="usage-chart-head">
-                    <h4>🧮 Token-Verlauf heute</h4>
+                    <h4>🧮 Token-Verlauf <span id="usage-chart-day">heute</span></h4>
                     <div class="usage-chart-legend">
                         <span class="lg-dot lg-total"></span>Total
                         <span class="lg-dot lg-in"></span>Input
@@ -1786,6 +1808,44 @@
         text-align: center; font-size: 0.66rem; color: var(--text-secondary);
         font-family: var(--mono);
     }
+    /* Tagesbalken für die Monatsübersicht (v1.4.2) */
+    #tab-content-usage .usage-range-switch { display: flex; gap: 4px; }
+    #tab-content-usage .usage-range-switch .udn-btn.active {
+        background: var(--accent-primary); color: #fff; border-color: var(--accent-primary);
+    }
+    #tab-content-usage .usage-range-sum {
+        font-size: 0.85rem; color: var(--text-secondary); margin: 0.2rem 0 0.6rem;
+    }
+    #tab-content-usage .usage-range-sum strong { color: var(--text-primary); }
+    #tab-content-usage .usage-day-bars {
+        display: flex; gap: 2px; align-items: flex-end;
+        height: 120px; padding: 4px 2px 20px; position: relative;
+    }
+    #tab-content-usage .usage-day-bars .db-col {
+        flex: 1 1 0; min-width: 3px; height: 100%; position: relative;
+        display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer;
+    }
+    #tab-content-usage .usage-day-bars .db-bar {
+        width: 100%; min-height: 1px; border-radius: 2px 2px 0 0;
+        background: var(--accent-primary); opacity: 0.6; transition: opacity 0.15s, background 0.15s;
+    }
+    #tab-content-usage .usage-day-bars .db-col.src-sessions .db-bar {
+        background: repeating-linear-gradient(135deg, var(--accent-primary) 0 4px, transparent 4px 6px);
+        border: 1px solid var(--accent-primary); border-bottom: none;
+    }
+    #tab-content-usage .usage-day-bars .db-col:hover .db-bar { opacity: 1; background: var(--accent-secondary); }
+    #tab-content-usage .usage-day-bars .db-col.selected .db-bar { opacity: 1; outline: 2px solid var(--accent-secondary); }
+    #tab-content-usage .usage-day-bars .db-col.weekend::before {
+        content: ''; position: absolute; inset: 0 0 0 0; background: var(--bg-tertiary); opacity: 0.35; z-index: -1;
+    }
+    #tab-content-usage .usage-day-bars .db-lbl {
+        position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
+        font-size: 0.64rem; color: var(--text-secondary); font-family: var(--mono); white-space: nowrap;
+    }
+    #tab-content-usage .usage-range-note { font-size: 0.74rem; color: var(--text-secondary); margin-top: 0.5rem; }
+    #tab-content-usage .usage-range-models { margin-top: 0.6rem; font-size: 0.85rem; }
+    #tab-content-usage .usage-range-models summary { cursor: pointer; color: var(--text-secondary); }
+    #tab-content-usage .usage-src-hint { font-size: 0.74rem; color: var(--text-secondary); margin-top: 0.4rem; }
     </style>
 </div>
 
@@ -2786,15 +2846,103 @@ function loadUsageRange(days, tokenElId, callsElId) {
     var cEl = document.getElementById(callsElId);
     if (tEl) tEl.textContent = '…';
     if (cEl) cEl.textContent = '…';
-    fetch('/api/settings/usage/range?days=' + days, {cache: 'no-store'})
+    return fetch('/api/settings/usage/range?days=' + days, {cache: 'no-store'})
     .then(function(r) { return r.json(); })
     .then(function(d) {
-        if (tEl) tEl.textContent = fmtNum(d.total_tokens || 0);
-        if (cEl) cEl.textContent = fmtNum(d.total_calls || 0);
+        if (tEl) tEl.textContent = d.error ? '—' : fmtNum(d.total_tokens || 0);
+        if (cEl) cEl.textContent = d.error ? '—' : fmtNum(d.total_calls || 0);
+        return d;
     })
     .catch(function() {
         if (tEl) tEl.textContent = '—';
         if (cEl) cEl.textContent = '—';
+    });
+}
+
+// ---- Verlauf über mehrere Tage (Monatsübersicht) ----
+var _usageOverviewDays = 30;
+var _usageOverviewLoaded = false;
+var _WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+function _fmtDateDe(iso) {
+    var p = iso.split('-');
+    return p[2] + '.' + p[1] + '.';
+}
+
+function loadUsageOverview(days) {
+    if (days) _usageOverviewDays = days;
+    days = _usageOverviewDays;
+    document.querySelectorAll('.usage-range-switch .udn-btn').forEach(function(b) {
+        b.classList.toggle('active', +b.getAttribute('data-days') === days);
+    });
+    var label = document.getElementById('usage-range-label');
+    if (label) label.textContent = days + ' Tage';
+    var sumEl = document.getElementById('usage-range-sum');
+    var barsEl = document.getElementById('usage-day-bars');
+    var noteEl = document.getElementById('usage-range-note');
+    if (sumEl) sumEl.textContent = 'Lade …';
+    fetch('/api/settings/usage/range?days=' + days, {cache: 'no-store'})
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        _usageOverviewLoaded = true;
+        if (d.error) {
+            sumEl.textContent = '⚠️ ' + d.error;
+            barsEl.innerHTML = '';
+            return;
+        }
+        var activeDays = d.daily.filter(function(x) { return x.total || x.calls; }).length;
+        sumEl.innerHTML = '<strong>' + fmtNum(d.total_tokens) + '</strong> Tokens · <strong>' +
+            fmtNum(d.total_calls) + '</strong> Calls · ' + activeDays + ' aktive Tage · Ø ' +
+            fmtNum(Math.round(d.total_tokens / Math.max(1, activeDays))) + ' pro aktivem Tag';
+        var max = 1;
+        d.daily.forEach(function(x) { if (x.total > max) max = x.total; });
+        var step = days <= 14 ? 1 : (days <= 31 ? 3 : 7);
+        var html = '';
+        d.daily.forEach(function(x, i) {
+            var dt = new Date(x.date + 'T12:00:00');
+            var pct = x.total > 0 ? Math.max(2, Math.round(x.total / max * 100)) : 0;
+            var src = x.source === 'sessions' ? 'Session-Summen (state.db)' : (x.source === 'log' ? 'agent.log' : 'keine Daten');
+            var tip = _WEEKDAYS[dt.getDay()] + ' ' + _fmtDateDe(x.date) + ' — ' + fmtNum(x.total) + ' Tokens · ' +
+                      x.calls + ' Calls · Quelle: ' + src;
+            var cls = 'db-col' + (x.source === 'sessions' ? ' src-sessions' : '') +
+                      ((dt.getDay() === 0 || dt.getDay() === 6) ? ' weekend' : '') +
+                      (x.date === _usageCurrentDate ? ' selected' : '');
+            var showLbl = ((d.daily.length - 1 - i) % step === 0);
+            html += '<div class="' + cls + '" data-date="' + x.date + '" title="' + escHtml(tip) + '">' +
+                    '<div class="db-bar" style="height:' + pct + '%"></div>' +
+                    (showLbl ? '<div class="db-lbl">' + _fmtDateDe(x.date) + '</div>' : '') + '</div>';
+        });
+        barsEl.innerHTML = html;
+        barsEl.querySelectorAll('.db-col').forEach(function(col) {
+            col.addEventListener('click', function() { loadUsage(col.getAttribute('data-date')); });
+        });
+        var notes = ['Klick auf einen Tag zeigt die Details.'];
+        if ((d.sources || []).indexOf('sessions') !== -1) {
+            notes.push('Schraffierte Tage stammen aus den Session-Summen in state.db, weil das agent.log ' +
+                       (d.log_first_date ? 'nur bis ' + _fmtDateDe(d.log_first_date) + ' zurückreicht' : 'dafür nicht mehr vorhanden ist') +
+                       ' (Hermes rotiert es nach wenigen MB). Diese Werte sind dem Starttag der Session zugeordnet.');
+        }
+        noteEl.textContent = notes.join(' ');
+        var models = Object.entries(d.by_model || {}).sort(function(a, b) { return b[1].total - a[1].total; });
+        var mt = document.getElementById('usage-range-models');
+        if (mt) {
+            if (!models.length) { mt.innerHTML = '<p style="color:var(--text-secondary)">Keine Daten im Zeitraum.</p>'; }
+            else {
+                var h = '<table class="cron-table"><thead><tr><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th><th>Total</th></tr></thead><tbody>';
+                models.forEach(function(e) {
+                    h += '<tr><td><code>' + escHtml(e[0]) + '</code></td><td>' + e[1].calls + '</td><td>' +
+                         fmtNum(e[1].in) + '</td><td>' + fmtNum(e[1].out) + '</td><td><strong>' + fmtNum(e[1].total) + '</strong></td></tr>';
+                });
+                mt.innerHTML = h + '</tbody></table>';
+            }
+        }
+    })
+    .catch(function() { if (sumEl) sumEl.textContent = '⚠️ Verlauf konnte nicht geladen werden.'; });
+}
+
+function _markSelectedDay() {
+    document.querySelectorAll('#usage-day-bars .db-col').forEach(function(c) {
+        c.classList.toggle('selected', c.getAttribute('data-date') === _usageCurrentDate);
     });
 }
 
@@ -2806,9 +2954,20 @@ function loadUsage(date) {
         _usageCurrentDate = d.date;
         _usageAvailableDates = d.available_dates || [];
 
-        // Date-Selector mit aktuellem Wert befüllen
+        // Date-Selector mit aktuellem Wert befüllen (bis 90 Tage zurück)
         var di = document.getElementById('usage-date-input');
-        if (di && d.date) di.value = d.date;
+        if (di && d.date) {
+            di.value = d.date;
+            var minD = new Date(); minD.setDate(minD.getDate() - 91);
+            di.min = minD.getFullYear() + '-' + String(minD.getMonth() + 1).padStart(2, '0') + '-' + String(minD.getDate()).padStart(2, '0');
+            di.max = _todayStr();
+        }
+        var dayLabel = d.is_today ? 'heute' : _fmtDateDe(d.date) + d.date.slice(0, 4);
+        ['usage-day-label', 'usage-model-day', 'usage-chart-day'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = dayLabel;
+        });
+        _markSelectedDay();
         var info = document.getElementById('usage-date-info');
         if (info) {
             info.textContent = d.is_today
@@ -2910,11 +3069,21 @@ function loadUsage(date) {
         if (tokOut) tokOut.textContent = fmtNum(tok.total_out);
         if (tokCache) tokCache.textContent = fmtNum(tok.total_cache_hits);
         if (tokCalls) tokCalls.textContent = fmtNum(tok.total_calls);
+        var hint = document.getElementById('usage-src-hint');
+        if (hint) {
+            hint.textContent = tok.error ? ('⚠️ ' + tok.error)
+                : tok.source === 'sessions'
+                ? '📦 Aus den Session-Summen (state.db): das agent.log reicht nicht so weit zurück. Stundenwerte = Startzeit der Sessions.'
+                : (tok.source === 'log' ? '📄 Exakt aus agent.log' : '');
+        }
 
         // Wochen- + Monats-Aggregat parallel laden (separate Endpoints).
         // Nicht blockierend: jeder Range hat seinen eigenen Spinner-Fallback.
-        loadUsageRange(7,  'stat-week-tokens',  'stat-week-calls');
-        loadUsageRange(30, 'stat-month-tokens', 'stat-month-calls');
+        if (!_usageOverviewLoaded) {
+            loadUsageRange(7,  'stat-week-tokens',  'stat-week-calls');
+            loadUsageRange(30, 'stat-month-tokens', 'stat-month-calls');
+            loadUsageOverview();
+        }
 
         // Modell-Tabelle
         var modelDiv = document.getElementById('usage-model-table');
@@ -2932,7 +3101,7 @@ function loadUsage(date) {
             mtHtml += '</tbody></table>';
             modelDiv.innerHTML = mtHtml;
         } else if (modelDiv) {
-            modelDiv.innerHTML = '<p style="color:var(--text-secondary);font-size:0.85rem;">Noch keine Daten im Log für heute.</p>';
+            modelDiv.innerHTML = '<p style="color:var(--text-secondary);font-size:0.85rem;">Keine Daten für diesen Tag.</p>';
         }
 
         // Token-Verlauf: SVG-Linien-Chart (Total / Input / Output)

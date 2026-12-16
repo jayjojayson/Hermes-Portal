@@ -29,6 +29,7 @@ import yaml
 
 from config import get_config, public_config_dict, DEFAULTS as CONFIG_DEFAULTS
 from hermes_client import get_client, reset_client, HAS_PARAMIKO
+import hermes_usage
 from __version__ import VERSION as PORTAL_VERSION
 import i18n as _i18n
 
@@ -1595,220 +1596,9 @@ def _update_hermes_job_enabled(job_id, enabled):
         pass
 
 
-def _parse_token_stats_from_log(today: str) -> dict:
-    """Parst Token-Statistiken aus agent.log für den heutigen Tag.
-    Erkennt zwei Log-Formate:
-    - Cloud (OpenRouter): API call #N: model=... provider=... in=X out=Y total=Z latency=Xs
-    - Fehler/Abbruch: API call failed ... provider=... model=...
-    - Lokale Calls (lmstudio/omlx): werden als 'conversation turn' mitgezählt,
-      aber ohne Token-Daten falls Hermes dort keine Token-Counts loggt.
-    """
-    log_path = cfg.hermes_path("logs/agent.log")
-    client = get_client()
-    if not client.exists(log_path):
-        return {}
-
-    stats = {
-        "total_in": 0, "total_out": 0, "total_tokens": 0,
-        "total_calls": 0, "total_cache_hits": 0,
-        "hourly": {},  # hh:00 -> {in, out, total, calls}
-        "by_model": {},  # model -> {in, out, total, calls}
-    }
-
-    # Format 1: Vollständige API call Zeile mit Token-Daten
-    token_pattern = re.compile(
-        r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call #\d+: model=(\S+) provider=(\S+) "
-        r"in=(\d+) out=(\d+) total=(\d+)"
-        r"(?:.*?cache=(\d+)/\d+)?"
-    )
-
-    # Format 2: API call failed (zählt als Versuch, zeigt Modell)
-    failed_pattern = re.compile(
-        r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call (?:failed|Retrying).*?provider=(\S+) .*?model=(\S+)"
-    )
-
-    # Format 3: Conversation turn (für lokale Calls ohne Token-Daten)
-    convo_pattern = re.compile(
-        r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?conversation turn:.*?model=(\S+) provider=(\S+)"
-    )
-
-    # Track which sessions already had a successful API call logged (to avoid double counting convo turns)
-    successful_sessions = set()
-
-    def record_token(date_str, hour, model, in_t, out_t, total_t, cache_hits=0):
-        """Hilfsfunktion: Token-Daten in stats eintragen."""
-        stats["total_in"] += in_t
-        stats["total_out"] += out_t
-        stats["total_tokens"] += total_t
-        stats["total_calls"] += 1
-        stats["total_cache_hits"] += cache_hits
-
-        hk = f"{hour}:00"
-        if hk not in stats["hourly"]:
-            stats["hourly"][hk] = {"in": 0, "out": 0, "total": 0, "calls": 0}
-        stats["hourly"][hk]["in"] += in_t
-        stats["hourly"][hk]["out"] += out_t
-        stats["hourly"][hk]["total"] += total_t
-        stats["hourly"][hk]["calls"] += 1
-
-        # Modell-Normalisierung: letzter Teil nach / oder Leerzeichen
-        short_model = model.split("/")[-1] if "/" in model else model
-        short_model = short_model.split()[0]  # falls noch was dranhängt
-        if short_model not in stats["by_model"]:
-            stats["by_model"][short_model] = {"in": 0, "out": 0, "total": 0, "calls": 0}
-        stats["by_model"][short_model]["in"] += in_t
-        stats["by_model"][short_model]["out"] += out_t
-        stats["by_model"][short_model]["total"] += total_t
-        stats["by_model"][short_model]["calls"] += 1
-
-    def record_call_only(date_str, hour, model):
-        """Zählt einen Call ohne Token-Daten (lokales LLM ohne Token-Logging)."""
-        stats["total_calls"] += 1
-
-        hk = f"{hour}:00"
-        if hk not in stats["hourly"]:
-            stats["hourly"][hk] = {"in": 0, "out": 0, "total": 0, "calls": 0}
-        stats["hourly"][hk]["calls"] += 1
-
-        short_model = model.split("/")[-1] if "/" in model else model
-        short_model = short_model.split()[0]
-        if short_model not in stats["by_model"]:
-            stats["by_model"][short_model] = {"in": 0, "out": 0, "total": 0, "calls": 0}
-        stats["by_model"][short_model]["calls"] += 1
-
-    try:
-        # Für heutige Token-Stats reichen die letzten 10k Zeilen — schont SSH-Bandbreite.
-        for line in client.tail(log_path, 10000):
-            if not line.startswith(today):
-                continue
-
-            # Priorität 1: Token-Daten vorhanden
-            m = token_pattern.match(line)
-            if m:
-                date_str, hour, model, provider, in_t, out_t, total_t = m.group(1), m.group(2), m.group(3), m.group(4), int(m.group(5)), int(m.group(6)), int(m.group(7))
-                cache_hits = int(m.group(8)) if m.group(8) else 0
-                record_token(date_str, hour, model, in_t, out_t, total_t, cache_hits)
-                # Extrahiere Session-ID für dedup
-                session_match = re.search(r"\[(\S+?)\]", line)
-                if session_match:
-                    successful_sessions.add(session_match.group(1))
-                continue
-
-            # Priorität 2: Failed call (zählt als Versuch)
-            m = failed_pattern.match(line)
-            if m:
-                date_str, hour, provider, model = m.group(1), m.group(2), m.group(3), m.group(4)
-                record_call_only(date_str, hour, model)
-                continue
-
-            # Priorität 3: Conversation turn für lokale Calls ohne Token-Daten
-            m = convo_pattern.match(line)
-            if m:
-                date_str, hour, model, provider = m.group(1), m.group(2), m.group(3), m.group(4)
-                session_match = re.search(r"\[(\S+?)\]", line)
-                session_id = session_match.group(1) if session_match else None
-                # Nur zählen wenn diese Session KEINEN erfolgreichen token-Eintrag hat
-                # UND es ein lokaler Provider ist (lmstudio, omlx, ollama)
-                if provider.lower() in ("lmstudio", "omlx", "ollama", "ollama-cloud"):
-                    if session_id not in successful_sessions:
-                        record_call_only(date_str, hour, model)
-                        if session_id:
-                            successful_sessions.add(session_id)
-                continue
-
-    except Exception:
-        pass
-
-    return stats
-
-
-def _aggregate_token_stats_range(days: int = 7, max_log_lines: int = 100000) -> dict:
-    """Aggregiert Token-Stats über die letzten ``days`` Kalendertage.
-
-    Liefert dict mit ``in/out/total/calls`` Gesamtsummen über den Zeitraum
-    plus ein per-Tag-Breakdown ``daily[YYYY-MM-DD]`` für ggf. spätere
-    Mini-Charts. Reuse der bestehenden Regex-Patterns aus
-    :func:`_parse_token_stats_from_log` — einmal über den Log laufen, jede
-    Zeile dem Tag zuordnen.
-    """
-    log_path = cfg.hermes_path("logs/agent.log")
-    client = get_client()
-    if not client.exists(log_path):
-        return {"days": days, "total_in": 0, "total_out": 0, "total_tokens": 0,
-                "total_calls": 0, "daily": {}}
-
-    today = datetime.now().date()
-    start = today - timedelta(days=days - 1)
-    valid = {(start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)}
-
-    token_pattern = re.compile(
-        r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call #\d+: model=(\S+) provider=(\S+) "
-        r"in=(\d+) out=(\d+) total=(\d+)"
-    )
-    failed_pattern = re.compile(
-        r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call (?:failed|Retrying)"
-    )
-
-    daily: dict = {d: {"in": 0, "out": 0, "total": 0, "calls": 0} for d in valid}
-    try:
-        for line in client.tail(log_path, max_log_lines):
-            if len(line) < 10:
-                continue
-            date_str = line[:10]
-            if date_str not in valid:
-                continue
-            m = token_pattern.match(line)
-            if m:
-                in_t = int(m.group(5)); out_t = int(m.group(6)); tot = int(m.group(7))
-                bucket = daily[date_str]
-                bucket["in"]    += in_t
-                bucket["out"]   += out_t
-                bucket["total"] += tot
-                bucket["calls"] += 1
-                continue
-            if failed_pattern.match(line):
-                daily[date_str]["calls"] += 1
-    except Exception:
-        pass
-
-    summary = {
-        "days":         days,
-        "start":        start.strftime("%Y-%m-%d"),
-        "end":          today.strftime("%Y-%m-%d"),
-        "total_in":     sum(d["in"] for d in daily.values()),
-        "total_out":    sum(d["out"] for d in daily.values()),
-        "total_tokens": sum(d["total"] for d in daily.values()),
-        "total_calls":  sum(d["calls"] for d in daily.values()),
-        "daily":        daily,
-    }
-    return summary
-
-
-def _available_log_dates(max_days=14):
-    """Liefert die letzten Datumswerte (YYYY-MM-DD), für die agent.log Einträge hat.
-
-    Schaut in die letzten ~10k Zeilen (Tail), extrahiert distinct Daten und
-    sortiert sie absteigend. Limitiert auf ``max_days`` Werte, damit der Picker
-    nicht endlos wird.
-    """
-    log_path = cfg.hermes_path("logs/agent.log")
-    client = get_client()
-    if not client.exists(log_path):
-        return [datetime.now().strftime("%Y-%m-%d")]
-    seen = set()
-    for line in client.tail(log_path, 10000):
-        if len(line) >= 10 and line[4] == "-" and line[7] == "-":
-            seen.add(line[:10])
-    today = datetime.now().strftime("%Y-%m-%d")
-    seen.add(today)
-    # absteigend sortieren, dann beschneiden
-    sorted_dates = sorted(seen, reverse=True)[:max_days]
-    return sorted_dates
-
-
 @app.route("/api/settings/usage")
 def api_settings_usage():
-    """API: Usage-Statistiken inkl. Token-Daten aus agent.log.
+    """API: Usage-Statistiken inkl. Token-Daten (agent.log + state.db).
 
     Query: ``?date=YYYY-MM-DD`` (default = heute). Für andere Tage als heute
     sind Requests-Daten (aus usage.json) NICHT verfügbar, nur Token-Daten aus
@@ -1840,32 +1630,29 @@ def api_settings_usage():
         bar_pct = (count / max_val * 100) if max_val > 0 else 0
         hours_data[hk] = {"count": count, "bar_pct": min(bar_pct, 100)}
 
-    token_stats = _parse_token_stats_from_log(requested_date)
-
-    # Token-Stundendaten mit bar_pct anreichern
-    token_hourly = token_stats.get("hourly", {})
-    max_tok = max((v["total"] for v in token_hourly.values()), default=1)
-    token_hours_data = {}
-    for h in range(24):
-        hk = f"{h:02d}:00"
-        entry = token_hourly.get(hk, {"in": 0, "out": 0, "total": 0, "calls": 0})
-        entry["bar_pct"] = min((entry["total"] / max_tok * 100) if max_tok > 0 else 0, 100)
-        token_hours_data[hk] = entry
+    tok = hermes_usage.day_detail(requested_date)
+    token_hourly = tok.get("hourly", {})
+    max_tok = max((v["total"] for v in token_hourly.values()), default=1) or 1
+    for entry in token_hourly.values():
+        entry["bar_pct"] = min(entry["total"] / max_tok * 100, 100)
 
     return jsonify({
         "date": requested_date,
         "is_today": is_today,
         "total_requests": total_requests,
         "hourly": hours_data,
-        "available_dates": _available_log_dates(),
+        "available_dates": hermes_usage.available_dates(),
         "tokens": {
-            "total_in": token_stats.get("total_in", 0),
-            "total_out": token_stats.get("total_out", 0),
-            "total": token_stats.get("total_tokens", 0),
-            "total_calls": token_stats.get("total_calls", 0),
-            "total_cache_hits": token_stats.get("total_cache_hits", 0),
-            "by_model": token_stats.get("by_model", {}),
-            "hourly": token_hours_data,
+            "source": tok.get("source"),
+            "error": tok.get("error"),
+            "total_in": tok.get("total_in", 0),
+            "total_out": tok.get("total_out", 0),
+            "total": tok.get("total", 0),
+            "total_calls": tok.get("total_calls", 0),
+            "total_cache_hits": tok.get("total_cache_hits", 0),
+            "sessions": tok.get("sessions"),
+            "by_model": tok.get("by_model", {}),
+            "hourly": token_hourly,
         },
     })
 
@@ -1882,8 +1669,7 @@ def api_settings_usage_range():
         days = int(request.args.get("days") or 7)
     except (TypeError, ValueError):
         days = 7
-    days = max(1, min(days, 90))
-    return jsonify(_aggregate_token_stats_range(days))
+    return jsonify(hermes_usage.range_summary(days))
 
 
 # --------------------------------------------------------------------
@@ -2641,18 +2427,40 @@ def api_activity_log():
                         "error": "Kein Hermes-Logfile gefunden"})
 
     client = get_client()
-    # mtime dient als „Versionsmarker" für die JS-Polling-Logik – ersetzt das alte byte-size-Feld.
-    mtime = client.mtime(str(log_path)) or 0
+    path = str(log_path)
+    st = client.stat(path)
+    size = int(st.size) if st and st.exists else 0
+    base = {"path": path, "size": size, "mtime": (st.modified if st else 0)}
+
+    # Inkrementell: ``since`` ist die Byte-Position, bis zu der der Browser
+    # schon gelesen hat. Früher kam hier bei jedem Poll der komplette Tail
+    # zurück und die Seite wurde neu aufgebaut – dabei sprang die Ansicht
+    # immer wieder ans Ende, auch wenn man nach oben gescrollt hatte.
+    since = request.args.get("since", type=int)
+    if since is not None and 0 <= since <= size:
+        if since == size:
+            return jsonify({**base, "lines": [], "incremental": True})
+        max_chunk = 512 * 1024
+        start = max(since, size - max_chunk)
+        data = client.read_range(path, start, size - start)
+        if data is not None:
+            if start > since:
+                # Zu viel neu → erst ab der nächsten vollständigen Zeile anzeigen
+                nl = data.find(b"\n")
+                data = data[nl + 1:] if nl >= 0 else b""
+            # Eine halbe letzte Zeile erst beim nächsten Poll liefern
+            last_nl = data.rfind(b"\n")
+            complete = data[:last_nl + 1] if last_nl >= 0 else b""
+            base["size"] = size - (len(data) - len(complete))
+            text = complete.decode("utf-8", errors="replace")
+            return jsonify({**base, "lines": text.splitlines(), "incremental": True})
+
+    # Erstes Laden oder Log wurde rotiert (Datei kleiner als ``since``)
     n = request.args.get("n", default=300, type=int)
     n = max(10, min(2000, n))
-    lines = client.tail(str(log_path), n)
-    return jsonify({
-        "lines": lines,
-        "size": int(mtime * 1000),  # JS-Client nutzt das als monoton wachsende Version
-        "mtime": mtime,
-        "path": str(log_path),
-        "incremental": False,
-    })
+    lines = client.tail(path, n)
+    return jsonify({**base, "lines": lines, "incremental": False,
+                    "rotated": since is not None and since > size})
 
 
 # ---- Quick-Prompt --------------------------------------------------
@@ -3608,6 +3416,7 @@ def api_chat_session_messages(session_id):
         return jsonify(data), 502
     job = _hchat.running_job_for(session_id)
     data["running_job"] = job.to_dict() if job else None
+    data["settings"] = _hchat.session_settings(session_id)
     return jsonify(data)
 
 
@@ -3633,6 +3442,7 @@ def api_chat_session_delete(session_id):
     res = _hchat.delete_session(session_id)
     if not res.get("ok"):
         return jsonify({"error": res.get("error")}), 400
+    _hchat.update_session_settings(session_id, {"model": None, "provider": None, "reasoning": None})
     return jsonify({"status": "ok"})
 
 
@@ -3655,8 +3465,111 @@ def api_chat_send():
     cwd = _chat_shared_root()
     if not get_client().is_dir(cwd):
         cwd = None
-    job = _hchat.start_job(message, session_id, cwd)
+    # Neue Session: Modell/Reasoning aus /model bzw. /reasoning und Titel aus /new <titel>
+    settings = None if session_id else _hchat.clean_settings(data.get("settings"))
+    title = "" if session_id else str(data.get("title") or "").strip()[:100]
+    job = _hchat.start_job(message, session_id, cwd, settings=settings, title=title)
     return jsonify(job.to_dict())
+
+
+# ---- Chat: Modell, Session-Einstellungen, Befehle (v1.4.2) ----------
+
+@app.route("/api/chat/model")
+def api_chat_model():
+    """Aktuelles Standardmodell (config.yaml) + Einstellungen der Session."""
+    sid = (request.args.get("session_id") or "").strip()
+    try:
+        glob = _hchat.current_model()
+    except Exception as ex:  # pragma: no cover - defensiv
+        glob = {"model": "", "provider": "", "error": str(ex)}
+    settings = _hchat.session_settings(sid) if sid and _hchat.valid_session_id(sid) else {}
+    return jsonify({"global": glob, "session": settings, "yolo": bool(cfg.get("chat_yolo", False))})
+
+
+@app.route("/api/chat/models")
+def api_chat_models():
+    """Modellliste wie der /model-Picker von Hermes (gruppiert nach Provider)."""
+    res = _hchat.list_models(refresh=request.args.get("refresh") == "1")
+    if res.get("error"):
+        return jsonify(res), 502
+    return jsonify(res)
+
+
+@app.route("/api/chat/model", methods=["POST"])
+def api_chat_model_set():
+    """Wechselt das Modell.
+
+    Body: ``{model, provider?, scope: "session"|"global"|"reset", session_id?}``.
+    ``session`` gilt nur für diese Session (wie /model in Telegram), ``global``
+    schreibt den Standard in Hermes' config.yaml, ``reset`` entfernt die
+    Session-Auswahl wieder.
+    """
+    data = request.get_json(silent=True) or {}
+    scope = (data.get("scope") or "session").strip()
+    sid = (data.get("session_id") or "").strip() or None
+    if sid and not _hchat.valid_session_id(sid):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    if scope == "reset":
+        if sid:
+            _hchat.update_session_settings(sid, {"model": None, "provider": None})
+        return jsonify({"ok": True, "scope": "reset"})
+    model = str(data.get("model") or "").strip()
+    provider = str(data.get("provider") or "").strip()
+    if not model or len(model) > 200 or model.startswith("-") or provider.startswith("-"):
+        return jsonify({"error": "Bitte ein Modell angeben."}), 400
+    base = _hchat.session_settings(sid) if sid else {}
+    if not base.get("model"):
+        base = _hchat.current_model()
+    resolved = _hchat.resolve_model(model, provider, base)
+    if not resolved.get("ok"):
+        return jsonify({"error": resolved.get("error") or "Modell nicht gefunden"}), 400
+    if scope == "global":
+        res = _hchat.set_global_model(resolved)
+        if not res.get("ok"):
+            return jsonify({"error": res.get("error")}), 500
+        if sid:  # eine evtl. Session-Auswahl würde den neuen Standard verdecken
+            _hchat.update_session_settings(sid, {"model": None, "provider": None})
+    elif sid:
+        _hchat.update_session_settings(sid, {"model": resolved["model"],
+                                             "provider": resolved.get("provider") or None})
+    return jsonify({"ok": True, "scope": scope, "model": resolved["model"],
+                    "provider": resolved.get("provider", ""), "warning": resolved.get("warning", ""),
+                    "unchecked": bool(resolved.get("unchecked"))})
+
+
+@app.route("/api/chat/sessions/<session_id>/settings", methods=["POST"])
+def api_chat_session_settings(session_id):
+    """Setzt Session-Einstellungen wie ``reasoning`` (leer = zurücksetzen)."""
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    data = request.get_json(silent=True) or {}
+    patch = {}
+    if "reasoning" in data:
+        lvl = str(data.get("reasoning") or "").strip().lower()
+        if lvl and lvl not in _hchat.REASONING_LEVELS:
+            return jsonify({"error": "Erlaubt: " + ", ".join(_hchat.REASONING_LEVELS)}), 400
+        patch["reasoning"] = lvl or None
+    return jsonify({"ok": True, "settings": _hchat.update_session_settings(session_id, patch)})
+
+
+@app.route("/api/chat/command", methods=["POST"])
+def api_chat_command():
+    """Portal-Gegenstücke zu Hermes-Befehlen, die nicht über ``chat -q`` laufen."""
+    data = request.get_json(silent=True) or {}
+    cmd = (data.get("command") or "").strip().lower()
+    client = get_client()
+    if cmd == "restart":
+        res = client.hermes(["gateway", "restart"], timeout=90)
+        text = (res.stdout or res.stderr or "").strip()
+        return jsonify({"ok": res.ok, "output": text[-2000:]}), (200 if res.ok else 500)
+    if cmd == "version":
+        res = client.hermes(["--version"], timeout=30)
+        return jsonify({"ok": res.ok, "output": (res.stdout or res.stderr or "").strip()[:2000]})
+    if cmd == "yolo":
+        enabled = bool(data.get("enabled"))
+        cfg.update({"chat_yolo": enabled})
+        return jsonify({"ok": True, "enabled": enabled})
+    return jsonify({"error": "Unbekannter Befehl"}), 400
 
 
 @app.route("/api/chat/jobs")

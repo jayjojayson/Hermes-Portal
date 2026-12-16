@@ -284,12 +284,19 @@
         });
     }
 
+    function isAtBottom() {
+        return (pane.scrollHeight - pane.scrollTop - pane.clientHeight) < 80;
+    }
+
     function appendLines(lines, replace) {
+        // Position VOR dem Ändern merken: nur wer schon unten war, wird
+        // mitgenommen. Wer nach oben gescrollt hat, bleibt dort stehen.
+        var atBottom = isAtBottom();
+        var keepTop = pane.scrollTop;
         if (replace) {
             pane.classList.remove('empty-pane');
             pane.innerHTML = '';
         }
-        var atBottom = (pane.scrollHeight - pane.scrollTop - pane.clientHeight) < 80;
         var frag = document.createDocumentFragment();
         lines.forEach(function(line) {
             if (!line) return;
@@ -306,10 +313,19 @@
             frag.appendChild(div);
         });
         pane.appendChild(frag);
-        // Cap auf max 2000 Zeilen
-        while (pane.children.length > 2000) pane.removeChild(pane.firstChild);
+        // Cap auf max 2000 Zeilen. Entfernte Zeilen oben verschieben den
+        // Inhalt – das gleichen wir aus, damit die Ansicht nicht springt.
+        var removed = 0;
+        while (pane.children.length > 2000) {
+            removed += pane.firstChild.offsetHeight || 0;
+            pane.removeChild(pane.firstChild);
+        }
         applyFilter();
-        if (autoscroll && atBottom) pane.scrollTop = pane.scrollHeight;
+        if (autoscroll && atBottom) {
+            pane.scrollTop = pane.scrollHeight;
+        } else {
+            pane.scrollTop = Math.max(0, keepTop - removed);
+        }
     }
 
     function applyFilter() {
@@ -339,6 +355,7 @@
                     return;
                 }
                 if (!d.incremental) {
+                    // Log wurde rotiert/neu angelegt → einmal komplett neu laden
                     appendLines(d.lines || [], true);
                 } else if (d.lines && d.lines.length) {
                     appendLines(d.lines, false);

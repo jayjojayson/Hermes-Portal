@@ -44,7 +44,13 @@ html body[data-page="chat"] > .container {
 .chat-container {
     display: flex;
     flex: 1;
-    min-height: calc(100vh - 56px);
+    /* Feste Höhe statt nur min-height: sonst wächst die Nachrichtenliste mit
+       jedem Beitrag mit, scrollt nie selbst – und Sprung-Buttons sowie das
+       automatische Scrollen ans Ende greifen nicht (v1.4.2). Die genaue
+       Höhe setzt fitChatHeight() per JS (Header-Höhe variiert, z.B. in HA). */
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    min-height: 420px;
     margin-left: 0 !important;
     padding-left: 0 !important;
     overflow: hidden;
@@ -180,6 +186,7 @@ body.chat-splitter-dragging * { user-select: none !important; }
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
     overflow: hidden;
     position: relative;  /* Anker für die absolut positionierten Scroll-FABs */
 }
@@ -308,6 +315,7 @@ body.chat-splitter-dragging * { user-select: none !important; }
 /* Messages */
 .chat-messages {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 20px;
     display: flex;
@@ -324,9 +332,13 @@ body.chat-splitter-dragging * { user-select: none !important; }
    Button müssen zudem schwebend sein, ansonsten verschwinden sie aus
    dem Bild/Scrollbereich". */
 .chat-scroll-fab {
-    position: fixed;
-    right: 5px;          /* User-Wunsch v1.3.10: dichter am rechten Rand */
-    bottom: 30px;        /* User-Wunsch v1.3.10: tiefer/näher am Rand */
+    /* v1.4.2: wieder an die Chat-Spalte gebunden (.chat-area ist
+       position: relative und hat jetzt eine feste Höhe). „fixed" landete
+       über dem Dateibaum. bottom setzt updateScrollFab() passend über
+       das Eingabefeld. */
+    position: absolute;
+    right: 14px;
+    bottom: 120px;
     z-index: 100;        /* über allem im Chat-Bereich */
     display: flex;
     flex-direction: column;
@@ -580,6 +592,69 @@ body[data-page="chat"] .footer {
 }
 .shared-folder-status.active { display: block; }
 
+/* ===== v1.4.2: Modell-Anzeige, /model-Picker, Slash-Befehle ===== */
+.chat-input-box { position: relative; }
+.model-chip {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 260px;
+    height: 30px; padding: 0 10px; border-radius: 15px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font-size: 0.78rem; font-family: var(--mono, monospace); white-space: nowrap;
+}
+.model-chip:hover { border-color: var(--accent); color: var(--accent); }
+.model-chip-name { overflow: hidden; text-overflow: ellipsis; }
+.model-chip-scope {
+    font-family: inherit; font-size: 0.66rem; padding: 1px 6px; border-radius: 8px;
+    background: var(--accent-glow); color: var(--accent);
+}
+.model-chip-scope:empty { display: none; }
+.model-modal-box { max-width: 720px !important; width: 94%; max-height: 86vh; display: flex; flex-direction: column; }
+.model-modal-head { display: flex; align-items: center; justify-content: space-between; }
+.model-modal-head h3 { margin: 0; }
+.model-modal-head .icon-btn {
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-dim); cursor: pointer; width: 30px; height: 30px;
+}
+.model-current { font-size: 0.82rem; color: var(--text-dim); margin: 10px 0; line-height: 1.5; }
+.model-current code { color: var(--text); }
+.model-scope { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.85rem; }
+.model-scope label { display: flex !important; gap: 6px; align-items: center; color: var(--text) !important; cursor: pointer; margin: 0 !important; }
+.model-list { flex: 1; overflow-y: auto; min-height: 160px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; }
+.model-group-title {
+    position: sticky; top: 0; z-index: 1; padding: 6px 12px; font-size: 0.74rem;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);
+    background: var(--surface2); border-bottom: 1px solid var(--border);
+}
+.model-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;
+    padding: 7px 12px; background: none; border: none; border-bottom: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono, monospace); font-size: 0.8rem; text-align: left; cursor: pointer;
+}
+.model-item:hover { background: var(--accent-glow); }
+.model-item.active { color: var(--accent); font-weight: 600; }
+.model-item .model-tag { font-family: inherit; font-size: 0.68rem; color: var(--text-dim); }
+.model-custom { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.model-custom input { flex: 2 1 220px; }
+.model-custom select {
+    flex: 1 1 160px; padding: 8px; border-radius: 8px; background: var(--surface2);
+    border: 1px solid var(--border); color: var(--text); font-size: 0.82rem;
+}
+.modal-btn.hidden { display: none; }
+.slash-popup {
+    position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 300;
+    max-height: 280px; overflow-y: auto; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+    padding: 4px;
+}
+.slash-popup.hidden { display: none; }
+.slash-item {
+    display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+    font-size: 0.85rem;
+}
+.slash-item code { color: var(--accent); font-weight: 600; min-width: 92px; }
+.slash-item .slash-args { color: var(--text-dim); font-family: var(--mono, monospace); font-size: 0.75rem; }
+.slash-item .slash-desc { color: var(--text-dim); margin-left: auto; text-align: right; font-size: 0.78rem; }
+.slash-item.active, .slash-item:hover { background: var(--accent-glow); }
+
 /* ===== v1.4.1: Hermes-Sessions, Tool-Aktivität, Markdown, Datei-Werkzeuge ===== */
 .chat-sidebar-tools { display: flex; gap: 4px; align-items: center; }
 .chat-sidebar-tools .icon-btn {
@@ -774,10 +849,11 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
         <!-- Input Section (immer sichtbar: ohne aktive Session startet Senden eine neue) -->
         <div class="chat-input-section" id="chat-input-section">
             <div class="chat-input-box">
+                <div class="slash-popup hidden" id="slash-popup" role="listbox"></div>
                 <textarea class="chat-textarea" id="chat-textarea"
-                    placeholder="{{ t('chat.placeholder') }}  (Enter = senden, Shift+Enter = neue Zeile, /new = neue Session)"
+                    placeholder="{{ t('chat.placeholder') }}  (Enter = senden, Shift+Enter = neue Zeile, / = Befehle)"
                     rows="1"
-                    oninput="autoResize(this)"
+                    oninput="autoResize(this); updateSlashPopup()"
                     onkeydown="handleKeyDown(event)"></textarea>
                 <div class="chat-tools">
                     <div class="chat-tools-left">
@@ -795,6 +871,12 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                         <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                     </div>
                     <div class="chat-tools-right">
+                        <button type="button" class="model-chip" id="model-chip" onclick="openModelPicker()"
+                                title="Aktuelles Modell – klicken zum Wechseln (/model)">
+                            <span class="model-chip-icon">🧠</span>
+                            <span class="model-chip-name" id="model-chip-name">…</span>
+                            <span class="model-chip-scope" id="model-chip-scope"></span>
+                        </button>
                         <span class="shared-folder-status" id="shared-folder-status" title="Arbeitsordner: Hermes startet neue Sessions in diesem Ordner"></span>
                         <button class="send-btn" id="send-btn" onclick="handleSendOrStop()" title="{{ t('chat.button.send') }}" aria-label="{{ t('chat.button.send') }}">
                             <svg class="send-icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -871,6 +953,32 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 <div class="drag-overlay" id="drag-overlay">
     <div class="drag-overlay-icon">📎</div>
     <div class="drag-overlay-text">Dateien hier ablegen, um sie an die Nachricht anzuhängen</div>
+</div>
+
+<!-- Modell wählen (/model) – gleiche Liste wie der /model-Picker in Telegram -->
+<div class="modal-overlay" id="model-modal">
+    <div class="modal-box model-modal-box">
+        <div class="model-modal-head">
+            <h3>🧠 Modell wählen</h3>
+            <button type="button" class="icon-btn" onclick="loadModelList(true)" title="Modelllisten der Provider neu abrufen">⟳</button>
+        </div>
+        <div class="model-current" id="model-current"></div>
+        <div class="model-scope">
+            <label><input type="radio" name="model-scope" value="session" checked> Nur diese Session</label>
+            <label><input type="radio" name="model-scope" value="global"> Als Standard für alle (config.yaml)</label>
+        </div>
+        <input type="text" id="model-search" placeholder="Modell suchen …" oninput="renderModelList()" autocomplete="off">
+        <div class="model-list" id="model-list"><div class="chat-files-empty">Lade Modelle …</div></div>
+        <div class="model-custom">
+            <input type="text" id="model-custom-name" placeholder="Eigenes Modell, z.B. moonshotai/kimi-k3" autocomplete="off">
+            <select id="model-custom-provider"><option value="">Provider: automatisch</option></select>
+            <button type="button" class="modal-btn primary" onclick="applyCustomModel()">Übernehmen</button>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="modal-btn secondary hidden" id="model-reset-btn" onclick="resetSessionModel()">↺ Session-Auswahl zurücksetzen</button>
+            <button type="button" class="modal-btn secondary" onclick="closeModelPicker()">Schließen</button>
+        </div>
+    </div>
 </div>
 
 <!-- Arbeitsordner wählen (Server-side Browse, sandboxed auf Austausch-Ordner) -->
@@ -977,10 +1085,25 @@ var state = {
     pendingText: null,      // gesendete, noch nicht in state.db sichtbare Nachricht
     localNotes: [],         // Fehler/Hinweise, die nur lokal angezeigt werden
     sharedRoot: '',         // absoluter Pfad des Arbeitsordners
+    modelInfo: null,        // {global:{model,provider}, session:{model,provider,reasoning}, yolo}
+    pendingSettings: {},    // /model bzw. /reasoning vor der ersten Nachricht einer neuen Session
+    pendingTitle: '',       // /new <titel> bzw. /title vor der ersten Nachricht
 };
 var pendingFiles = [];
 
+// Chat füllt genau den sichtbaren Bereich unter dem Seitenkopf aus
+function fitChatHeight() {
+    var c = document.querySelector('.chat-container');
+    if (!c) return;
+    var top = c.getBoundingClientRect().top + window.scrollY;
+    c.style.height = Math.max(420, window.innerHeight - top) + 'px';
+    updateScrollFab();
+}
+window.addEventListener('resize', fitChatHeight, { passive: true });
+
 document.addEventListener('DOMContentLoaded', function () {
+    fitChatHeight();
+    setTimeout(fitChatHeight, 300);
     setGreeting();
     setupDragDrop();
     loadSharedFolder();
@@ -1129,13 +1252,13 @@ function updateHeader() {
         document.getElementById(id).classList.toggle('hidden', !state.sessionId);
     });
     if (!state.sessionId) {
-        titleEl.textContent = (state.pendingText ? 'Neue Session' : _T('chat.title') + ' · ' + AGENT_NAME);
+        titleEl.textContent = state.pendingTitle ? state.pendingTitle
+            : (state.pendingText ? 'Neue Session' : _T('chat.title') + ' · ' + AGENT_NAME);
         metaEl.textContent = state.sharedRoot ? '📂 ' + state.sharedRoot : '';
         return;
     }
     titleEl.textContent = s ? sessionTitle(s) : state.sessionId;
     var parts = [];
-    if (s && s.model) parts.push(s.model);
     if (s && s.cwd) parts.push('📂 ' + s.cwd);
     metaEl.textContent = parts.join(' · ');
     metaEl.title = state.sessionId;
@@ -1143,6 +1266,9 @@ function updateHeader() {
 
 function showEmptyState() {
     state.sessionId = null;
+    state.pendingSettings = {};
+    state.pendingTitle = '';
+    loadModelInfo();
     state.messages = [];
     state.sessionMeta = null;
     state.localNotes = [];
@@ -1176,6 +1302,7 @@ function selectSession(sid) {
     document.getElementById('chat-messages').classList.remove('hidden');
     updateHeader();
     renderSessionList();
+    loadModelInfo();
     return loadMessages(false);
 }
 
@@ -1557,6 +1684,8 @@ function updateScrollFab() {
     var scrollable = (el.scrollHeight - el.clientHeight) > 5;
     if (el.classList.contains('hidden') || !scrollable) { fab.style.display = 'none'; return; }
     fab.style.display = 'flex';
+    var input = document.getElementById('chat-input-section');
+    if (input) fab.style.bottom = (input.offsetHeight + 12) + 'px';
     document.getElementById('chat-scroll-top').style.opacity = el.scrollTop <= 20 ? '0.35' : '1';
     document.getElementById('chat-scroll-bottom').style.opacity =
         (el.scrollHeight - el.scrollTop - el.clientHeight) <= 20 ? '0.35' : '1';
@@ -1575,6 +1704,7 @@ function autoResize(ta) {
 }
 
 function handleKeyDown(e) {
+    if (slashPopupKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         handleSendOrStop(true);
@@ -1620,9 +1750,19 @@ function sendMessage() {
     var text = ta.value.trim();
     if (!text && pendingFiles.length === 0) return;
 
-    // Portal-eigene Slash-Befehle
-    if (/^\/(new|neu|clear|reset)\s*$/i.test(text)) { ta.value = ''; newSession(); return; }
-    if (/^\/stop\s*$/i.test(text)) { ta.value = ''; if (jobRunningHere()) stopJob(); return; }
+    hideSlashPopup();
+    // Slash-Befehle setzt das Portal selbst um (Hermes' One-Shot-Modus kennt sie nicht).
+    // „//text" schickt den Text unverändert (mit einem „/") an Hermes.
+    if (text.charAt(0) === '/' && pendingFiles.length === 0) {
+        if (text.slice(0, 2) === '//') {
+            text = text.slice(1);
+        } else {
+            ta.value = '';
+            autoResize(ta);
+            runSlashCommand(text);
+            return;
+        }
+    }
 
     var files = pendingFiles.slice();
     ta.value = '';
@@ -1663,7 +1803,9 @@ function startJob(message) {
     }
     renderMessages(true);
     updateHeader();
-    return postJson('/api/chat/send', { session_id: sid, message: message })
+    var body = { session_id: sid, message: message };
+    if (!sid) { body.settings = state.pendingSettings; body.title = state.pendingTitle; }
+    return postJson('/api/chat/send', body)
         .then(function (job) { attachJob(job); })
         .catch(function (e) {
             state.pendingText = null;
@@ -1717,6 +1859,8 @@ function pollJob() {
         if (j.session_id && wasNew) {
             // Neue Session hat ihre ID bekommen → in die Ansicht übernehmen
             state.sessionId = j.session_id;
+            state.pendingSettings = {};
+            state.pendingTitle = '';
             history.replaceState(null, '', '#session=' + encodeURIComponent(j.session_id));
             loadSessions(true);
         }
@@ -1754,6 +1898,7 @@ function finishJob(j) {
     };
     loadSessions(true);
     afterAgentTurn();
+    loadModelInfo();
     if (sid) {
         history.replaceState(null, '', '#session=' + encodeURIComponent(sid));
         loadMessages(true).then(after);
@@ -1784,6 +1929,447 @@ function stopJob() {
     if (!job) return;
     postJson('/api/chat/jobs/' + job.job_id + '/stop', {}).catch(function () { /* ignore */ });
     document.getElementById('typing-elapsed').textContent = '(wird gestoppt …)';
+}
+
+// ---------------------------------------------------------------------
+//  Modell-Anzeige und /model-Picker (v1.4.2)
+// ---------------------------------------------------------------------
+var _modelList = null;
+
+function shortModel(m) {
+    if (!m) return '';
+    var parts = String(m).split('/');
+    return parts[parts.length - 1];
+}
+
+// Welches Modell beantwortet die nächste Nachricht?
+function effectiveModel() {
+    var info = state.modelInfo || {};
+    var sess = state.sessionId ? (info.session || {}) : (state.pendingSettings || {});
+    if (sess.model) return { model: sess.model, provider: sess.provider || '', scope: 'session', reasoning: sess.reasoning || '' };
+    var g = info.global || {};
+    return { model: g.model || '', provider: g.provider || '', scope: 'global', reasoning: sess.reasoning || '' };
+}
+
+function loadModelInfo() {
+    var sid = state.sessionId;
+    var url = '/api/chat/model' + (sid ? '?session_id=' + encodeURIComponent(sid) : '');
+    return api(url).then(function (d) {
+        if (state.sessionId !== sid) return;
+        state.modelInfo = d;
+        renderModelChip();
+    }).catch(function () { renderModelChip(); });
+}
+
+function renderModelChip() {
+    var eff = effectiveModel();
+    var nameEl = document.getElementById('model-chip-name');
+    var scopeEl = document.getElementById('model-chip-scope');
+    var chip = document.getElementById('model-chip');
+    if (!nameEl) return;
+    nameEl.textContent = eff.model ? shortModel(eff.model) : 'Modell?';
+    var tags = [];
+    if (eff.scope === 'session') tags.push('Session');
+    if (eff.reasoning) tags.push('💭 ' + eff.reasoning);
+    scopeEl.textContent = tags.join(' · ');
+    chip.title = (eff.model ? eff.model + (eff.provider ? ' @ ' + eff.provider : '') : 'Kein Modell konfiguriert') +
+        (eff.scope === 'session' ? '\nNur für diese Session gewählt' : '\nStandardmodell aus Hermes config.yaml') +
+        (eff.reasoning ? '\nReasoning: ' + eff.reasoning : '') + '\nKlicken zum Wechseln (/model)';
+}
+
+function openModelPicker() {
+    document.getElementById('model-modal').classList.add('visible');
+    document.getElementById('model-search').value = '';
+    var eff = effectiveModel();
+    var g = (state.modelInfo || {}).global || {};
+    document.getElementById('model-current').innerHTML =
+        'Aktiv: <code>' + escapeHtml(eff.model || '–') + '</code>' + (eff.provider ? ' @ ' + escapeHtml(eff.provider) : '') +
+        (eff.scope === 'session' ? ' <em>(nur diese Session)</em>' : ' <em>(Standard)</em>') +
+        '<br>Standard (config.yaml): <code>' + escapeHtml(g.model || '–') + '</code>' + (g.provider ? ' @ ' + escapeHtml(g.provider) : '');
+    document.getElementById('model-reset-btn').classList.toggle('hidden', eff.scope !== 'session');
+    renderModelList();
+    loadModelList(false);
+    setTimeout(function () { document.getElementById('model-search').focus(); }, 50);
+}
+
+function closeModelPicker() {
+    document.getElementById('model-modal').classList.remove('visible');
+}
+
+function loadModelList(refresh) {
+    var box = document.getElementById('model-list');
+    if (!_modelList || refresh) box.innerHTML = '<div class="chat-files-empty">Lade Modelle …</div>';
+    return api('/api/chat/models' + (refresh ? '?refresh=1' : '')).then(function (d) {
+        _modelList = d.providers || [];
+        var sel = document.getElementById('model-custom-provider');
+        sel.innerHTML = '<option value="">Provider: automatisch</option>' + _modelList.map(function (p) {
+            return '<option value="' + escapeAttr(p.slug) + '">' + escapeHtml(p.name || p.slug) + '</option>';
+        }).join('');
+        renderModelList();
+    }).catch(function (e) {
+        _modelList = [];
+        box.innerHTML = '<div class="chat-list-error">⚠️ Modellliste nicht verfügbar: ' + escapeHtml(e.message) +
+            '<br>Du kannst unten trotzdem einen Modellnamen eintragen.</div>';
+    });
+}
+
+function renderModelList() {
+    var box = document.getElementById('model-list');
+    if (!_modelList) return;
+    var q = (document.getElementById('model-search').value || '').toLowerCase().trim();
+    var eff = effectiveModel();
+    var html = '';
+    _modelList.forEach(function (p) {
+        var models = (p.models || []).filter(function (m) {
+            return !q || m.toLowerCase().indexOf(q) >= 0 || (p.name || '').toLowerCase().indexOf(q) >= 0;
+        });
+        if (!models.length) return;
+        html += '<div class="model-group-title">' + escapeHtml(p.name || p.slug) +
+            (p.total_models > models.length && !q ? ' · ' + models.length + ' von ' + p.total_models : '') + '</div>';
+        models.forEach(function (m) {
+            var active = m === eff.model && (!eff.provider || eff.provider === p.slug);
+            html += '<button type="button" class="model-item' + (active ? ' active' : '') + '" data-model="' + escapeAttr(m) +
+                '" data-provider="' + escapeAttr(p.slug) + '"><span>' + escapeHtml(m) + '</span>' +
+                (active ? '<span class="model-tag">aktiv</span>' : '') + '</button>';
+        });
+    });
+    box.innerHTML = html || '<div class="chat-files-empty">Kein Treffer – unten einen eigenen Namen eintragen.</div>';
+    box.querySelectorAll('.model-item').forEach(function (b) {
+        b.addEventListener('click', function () {
+            chooseModel(b.getAttribute('data-model'), b.getAttribute('data-provider'), modelScope());
+        });
+    });
+}
+
+function modelScope() {
+    var r = document.querySelector('input[name="model-scope"]:checked');
+    return r ? r.value : 'session';
+}
+
+function applyCustomModel() {
+    var name = document.getElementById('model-custom-name').value.trim();
+    if (!name) return;
+    chooseModel(name, document.getElementById('model-custom-provider').value, modelScope());
+}
+
+// Modell wechseln. scope: 'session' (nur diese Session) oder 'global' (config.yaml)
+function chooseModel(model, provider, scope) {
+    var sid = state.sessionId;
+    if (scope === 'global' && !confirm('„' + model + '“ als Standardmodell für ALLE Hermes-Sessions speichern?\n\nDas ändert model.default in Hermes\' config.yaml (gilt auch für Telegram, Cron usw.).')) return Promise.resolve();
+    flashStatus('Prüfe Modell …');
+    return postJson('/api/chat/model', { model: model, provider: provider || '', scope: scope, session_id: sid })
+        .then(function (d) {
+            if (scope === 'session' && !sid) {
+                state.pendingSettings = Object.assign({}, state.pendingSettings, { model: d.model, provider: d.provider || '' });
+            }
+            closeModelPicker();
+            addLocalNote('🧠 Modell gewechselt auf `' + d.model + '`' + (d.provider ? ' (' + d.provider + ')' : '') +
+                (scope === 'global' ? ' – gespeichert als **Standard** für alle Sessions.'
+                    : (sid ? ' – gilt **nur für diese Session**.' : ' – gilt für die **neue Session**, sobald du schreibst.')) +
+                (d.warning ? '\n\n> ' + d.warning.replace(/\n/g, '\n> ') : '') +
+                (d.unchecked ? '\n\n_(Konnte das Modell nicht vorab prüfen – Hermes meldet sich, falls es nicht passt.)_' : ''));
+            return loadModelInfo();
+        })
+        .catch(function (e) {
+            addLocalNote('⚠️ Modellwechsel fehlgeschlagen: ' + e.message);
+        });
+}
+
+function resetSessionModel() {
+    if (!state.sessionId) {
+        delete state.pendingSettings.model;
+        delete state.pendingSettings.provider;
+        closeModelPicker();
+        renderModelChip();
+        return;
+    }
+    postJson('/api/chat/model', { scope: 'reset', session_id: state.sessionId }).then(function () {
+        closeModelPicker();
+        addLocalNote('↺ Diese Session nutzt wieder das Standardmodell.');
+        loadModelInfo();
+    }).catch(function (e) { alert(e.message); });
+}
+
+document.getElementById('model-modal').addEventListener('click', function (e) {
+    if (e.target === this) closeModelPicker();
+});
+document.getElementById('model-search').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeModelPicker();
+    if (e.key === 'Enter') {
+        var first = document.querySelector('#model-list .model-item');
+        if (first) first.click();
+        else if (this.value.trim()) { document.getElementById('model-custom-name').value = this.value.trim(); applyCustomModel(); }
+    }
+});
+
+// ---------------------------------------------------------------------
+//  Slash-Befehle (v1.4.2)
+// ---------------------------------------------------------------------
+// Hermes führt Slash-Befehle nur in der interaktiven CLI und im Gateway
+// (Telegram …) aus – über „hermes chat -q" kämen sie als normaler Text
+// beim Modell an. Das Portal setzt deshalb die gängigen Befehle selbst um.
+var SLASH_COMMANDS = [
+    { cmd: '/new', args: '[titel]', desc: 'Neue Session starten', aliases: ['/neu', '/reset', '/clear'] },
+    { cmd: '/title', args: '<name>', desc: 'Session umbenennen' },
+    { cmd: '/model', args: '[name] [--global] [--provider p]', desc: 'Modell anzeigen oder wechseln' },
+    { cmd: '/reasoning', args: '[stufe|reset]', desc: 'Denkaufwand für diese Session' },
+    { cmd: '/status', args: '', desc: 'Session, Modell und Tokens anzeigen' },
+    { cmd: '/usage', args: '', desc: 'Token-Verbrauch dieser Session' },
+    { cmd: '/retry', args: '', desc: 'Letzte Nachricht erneut senden' },
+    { cmd: '/stop', args: '', desc: 'Laufende Antwort abbrechen' },
+    { cmd: '/restart', args: '', desc: 'Hermes-Gateway neu starten (Telegram & Co.)' },
+    { cmd: '/yolo', args: '[on|off]', desc: 'Befehle ohne Rückfrage ausführen lassen' },
+    { cmd: '/version', args: '', desc: 'Hermes-Version anzeigen' },
+    { cmd: '/help', args: '', desc: 'Alle Befehle anzeigen', aliases: ['/hilfe', '/commands'] },
+];
+var REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+var _slashIndex = 0;
+
+function findSlashCommand(name) {
+    name = name.toLowerCase();
+    for (var i = 0; i < SLASH_COMMANDS.length; i++) {
+        var c = SLASH_COMMANDS[i];
+        if (c.cmd === name || (c.aliases || []).indexOf(name) >= 0) return c;
+    }
+    return null;
+}
+
+function slashMatches() {
+    var ta = document.getElementById('chat-textarea');
+    var v = ta.value;
+    if (v.charAt(0) !== '/' || v.slice(0, 2) === '//' || /\s/.test(v)) return [];
+    var q = v.toLowerCase();
+    return SLASH_COMMANDS.filter(function (c) {
+        return c.cmd.indexOf(q) === 0 || (c.aliases || []).some(function (a) { return a.indexOf(q) === 0; });
+    });
+}
+
+function updateSlashPopup() {
+    var pop = document.getElementById('slash-popup');
+    var list = slashMatches();
+    if (!list.length) { hideSlashPopup(); return; }
+    if (_slashIndex >= list.length) _slashIndex = 0;
+    pop.innerHTML = list.map(function (c, i) {
+        return '<div class="slash-item' + (i === _slashIndex ? ' active' : '') + '" data-i="' + i + '">' +
+            '<code>' + c.cmd + '</code><span class="slash-args">' + escapeHtml(c.args) + '</span>' +
+            '<span class="slash-desc">' + escapeHtml(c.desc) + '</span></div>';
+    }).join('');
+    pop.classList.remove('hidden');
+    pop.querySelectorAll('.slash-item').forEach(function (el) {
+        el.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            pickSlash(list[+el.getAttribute('data-i')]);
+        });
+    });
+}
+
+function hideSlashPopup() {
+    var pop = document.getElementById('slash-popup');
+    if (pop) pop.classList.add('hidden');
+    _slashIndex = 0;
+}
+
+function pickSlash(c) {
+    var ta = document.getElementById('chat-textarea');
+    ta.value = c.cmd + (c.args ? ' ' : '');
+    hideSlashPopup();
+    ta.focus();
+    // Befehle ohne Argumente direkt ausführen
+    if (!c.args) sendMessage();
+}
+
+function slashPopupKey(e) {
+    var pop = document.getElementById('slash-popup');
+    if (!pop || pop.classList.contains('hidden')) return false;
+    var list = slashMatches();
+    if (!list.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        _slashIndex = (_slashIndex + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
+        updateSlashPopup();
+        return true;
+    }
+    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        var exact = findSlashCommand(document.getElementById('chat-textarea').value.trim());
+        if (e.key === 'Enter' && exact) { hideSlashPopup(); return false; }   // fertig getippt → ausführen
+        e.preventDefault();
+        pickSlash(list[_slashIndex]);
+        return true;
+    }
+    if (e.key === 'Escape') { hideSlashPopup(); return true; }
+    return false;
+}
+
+function fmtTok(n) {
+    n = +n || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + ' M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + ' K';
+    return String(n);
+}
+
+function runSlashCommand(text) {
+    var m = text.match(/^(\/\S+)\s*([\s\S]*)$/);
+    var name = (m ? m[1] : text).toLowerCase();
+    var arg = (m ? m[2] : '').trim();
+    var c = findSlashCommand(name);
+    if (!c) {
+        addLocalNote('❓ Den Befehl `' + name + '` kann das Portal nicht ausführen.\n\n' +
+            'Im Portal läuft Hermes ohne interaktives Terminal, deshalb gibt es nur die Befehle aus `/help`. ' +
+            'Weitere Befehle gehen in der Hermes-CLI oder in Telegram. Mit `/' + text + '` schickst du den Text unverändert an Hermes.');
+        return;
+    }
+    switch (c.cmd) {
+    case '/new':
+        if (jobRunningHere() && !state.job.session_id) {
+            if (!confirm('Die neue Session läuft noch. Trotzdem eine weitere starten?')) return;
+        }
+        detachJob();
+        showEmptyState();
+        if (arg) { state.pendingTitle = arg.slice(0, 100); updateHeader(); }
+        document.getElementById('chat-textarea').focus();
+        return;
+    case '/title':
+        if (!arg) { if (state.sessionId) renameCurrentSession(); else addLocalNote('Nutzung: `/title Mein Titel`'); return; }
+        if (!state.sessionId) {
+            state.pendingTitle = arg.slice(0, 100);
+            updateHeader();
+            addLocalNote('🏷 Die neue Session heißt „' + state.pendingTitle + '“, sobald du die erste Nachricht schickst.');
+            return;
+        }
+        postJson('/api/chat/sessions/' + encodeURIComponent(state.sessionId) + '/rename', { title: arg.slice(0, 100) })
+            .then(function () {
+                var s = findSession(state.sessionId);
+                if (s) s.title = arg;
+                if (state.sessionMeta) state.sessionMeta.title = arg;
+                renderSessionList(); updateHeader();
+                addLocalNote('🏷 Session umbenannt in „' + arg + '“.');
+            })
+            .catch(function (e) { addLocalNote('⚠️ Umbenennen fehlgeschlagen: ' + e.message); });
+        return;
+    case '/model': {
+        if (!arg) { openModelPicker(); return; }
+        var scope = 'session', provider = '', rest = [];
+        var toks = arg.split(/\s+/);
+        for (var i = 0; i < toks.length; i++) {
+            if (toks[i] === '--global' || toks[i] === '-g') scope = 'global';
+            else if (toks[i] === '--session') scope = 'session';
+            else if (toks[i] === '--provider' && toks[i + 1]) provider = toks[++i];
+            else if (toks[i].indexOf('--provider=') === 0) provider = toks[i].slice(11);
+            else rest.push(toks[i]);
+        }
+        if (!rest.length) { openModelPicker(); return; }
+        chooseModel(rest.join(' '), provider, scope);
+        return;
+    }
+    case '/reasoning': {
+        var lvl = arg.toLowerCase();
+        var cur = effectiveModel().reasoning;
+        if (!lvl) {
+            addLocalNote('💭 Reasoning dieser Session: **' + (cur || 'Standard aus config.yaml') + '**\n\n' +
+                'Ändern mit `/reasoning <stufe>` (' + REASONING_LEVELS.join(', ') + ') oder `/reasoning reset`.');
+            return;
+        }
+        if (lvl === 'reset' || lvl === 'default') lvl = '';
+        if (lvl && REASONING_LEVELS.indexOf(lvl) < 0) {
+            addLocalNote('⚠️ Unbekannte Stufe „' + arg + '“. Erlaubt: ' + REASONING_LEVELS.join(', ') + ', reset');
+            return;
+        }
+        if (!state.sessionId) {
+            if (lvl) state.pendingSettings.reasoning = lvl; else delete state.pendingSettings.reasoning;
+            renderModelChip();
+            addLocalNote('💭 Reasoning für die neue Session: **' + (lvl || 'Standard') + '**');
+            return;
+        }
+        postJson('/api/chat/sessions/' + encodeURIComponent(state.sessionId) + '/settings', { reasoning: lvl })
+            .then(function () { addLocalNote('💭 Reasoning dieser Session: **' + (lvl || 'Standard') + '**'); loadModelInfo(); })
+            .catch(function (e) { addLocalNote('⚠️ ' + e.message); });
+        return;
+    }
+    case '/status':
+    case '/usage': {
+        var s = state.sessionMeta || findSession(state.sessionId);
+        var eff = effectiveModel();
+        var lines = [];
+        if (!state.sessionId || !s) {
+            lines.push('**Neue Session** (noch keine Nachricht gesendet)');
+        } else {
+            var tokIn = (+s.input_tokens || 0) + (+s.cache_read_tokens || 0) + (+s.cache_write_tokens || 0);
+            if (c.cmd === '/status') {
+                lines.push('**' + sessionTitle(s) + '**', '', '| | |', '|---|---|',
+                    '| Session-ID | `' + s.id + '` |',
+                    '| Quelle | ' + (s.source || '–') + ' |',
+                    '| Gestartet | ' + (s.started_at ? formatTs(s.started_at) : '–') + ' |',
+                    '| Nachrichten | ' + (s.message_count || state.messages.length) + ' |',
+                    '| Arbeitsordner | ' + (s.cwd ? '`' + s.cwd + '`' : '–') + ' |',
+                    '| Zuletzt genutztes Modell | ' + (s.model ? '`' + s.model + '`' : '–') + ' |');
+            } else {
+                lines.push('**Token-Verbrauch dieser Session**', '', '| | |', '|---|---|');
+            }
+            lines.push('| Tokens Input (inkl. Cache) | ' + fmtTok(tokIn) + ' |',
+                '| davon aus dem Cache | ' + fmtTok(s.cache_read_tokens) + ' |',
+                '| Tokens Output | ' + fmtTok(s.output_tokens) + ' |');
+            if (+s.reasoning_tokens) lines.push('| davon Reasoning | ' + fmtTok(s.reasoning_tokens) + ' |');
+            lines.push('| API-Calls | ' + (s.api_call_count || 0) + ' |');
+            if (s.estimated_cost_usd != null && s.estimated_cost_usd !== '') {
+                lines.push('| Geschätzte Kosten | $' + (+s.estimated_cost_usd).toFixed(4) + ' |');
+            }
+        }
+        lines.push('', '🧠 Nächste Antwort mit `' + (eff.model || '?') + '`' + (eff.provider ? ' (' + eff.provider + ')' : '') +
+            (eff.scope === 'session' ? ' – nur diese Session' : ' – Standard') + (eff.reasoning ? ' · 💭 ' + eff.reasoning : ''));
+        if ((state.modelInfo || {}).yolo) lines.push('⚡ Yolo-Modus ist an (Befehle ohne Rückfrage).');
+        addLocalNote(lines.join('\n'));
+        return;
+    }
+    case '/retry': {
+        var last = null;
+        for (var k = state.messages.length - 1; k >= 0; k--) {
+            if (state.messages[k].role === 'user') { last = state.messages[k].content; break; }
+        }
+        if (!last) { addLocalNote('Keine vorherige Nachricht in dieser Session.'); return; }
+        if (jobRunningHere()) { addLocalNote('⏳ Hermes arbeitet noch – erst `/stop`, dann `/retry`.'); return; }
+        _setSendButtonState('sending');
+        startJob(last);
+        return;
+    }
+    case '/stop':
+        if (jobRunningHere()) stopJob(); else addLocalNote('Gerade läuft keine Antwort.');
+        return;
+    case '/restart':
+        if (!confirm('Hermes-Gateway jetzt neu starten?\n\nLaufende Telegram-/Discord-Antworten werden vorher beendet. Der Portal-Chat ist davon nicht betroffen.')) return;
+        addLocalNote('🔄 Starte das Hermes-Gateway neu …');
+        postJson('/api/chat/command', { command: 'restart' })
+            .then(function (d) { addLocalNote('✅ Gateway neu gestartet.' + (d.output ? '\n\n```\n' + d.output + '\n```' : '')); })
+            .catch(function (e) { addLocalNote('⚠️ Neustart fehlgeschlagen: ' + e.message + ((e.body && e.body.output) ? '\n\n```\n' + e.body.output + '\n```' : '')); });
+        return;
+    case '/yolo': {
+        var on = (state.modelInfo || {}).yolo;
+        var want = arg ? /^(on|an|1|true|ein)$/i.test(arg) : !on;
+        if (arg && !/^(on|an|1|true|ein|off|aus|0|false)$/i.test(arg)) { addLocalNote('Nutzung: `/yolo on` oder `/yolo off`'); return; }
+        if (want && !confirm('Yolo-Modus einschalten?\n\nHermes führt dann auch heikle Befehle ohne Rückfrage aus (gilt für alle Portal-Chats).')) return;
+        postJson('/api/chat/command', { command: 'yolo', enabled: want })
+            .then(function (d) {
+                if (state.modelInfo) state.modelInfo.yolo = d.enabled;
+                addLocalNote(d.enabled ? '⚡ Yolo-Modus **an**: Hermes führt Befehle ohne Rückfrage aus.'
+                    : '🛡 Yolo-Modus **aus**: Hermes lehnt Befehle ab, die eine Freigabe bräuchten.');
+            })
+            .catch(function (e) { addLocalNote('⚠️ ' + e.message); });
+        return;
+    }
+    case '/version':
+        postJson('/api/chat/command', { command: 'version' })
+            .then(function (d) { addLocalNote('```\n' + (d.output || '?') + '\n```'); })
+            .catch(function (e) { addLocalNote('⚠️ ' + e.message); });
+        return;
+    case '/help':
+        addLocalNote('**Befehle im Portal-Chat**\n\n| Befehl | Wirkung |\n|---|---|\n' +
+            SLASH_COMMANDS.map(function (x) {
+                return '| `' + x.cmd + (x.args ? ' ' + x.args : '') + '` | ' + x.desc +
+                    ((x.aliases || []).length ? ' (auch ' + x.aliases.map(function (a) { return '`' + a + '`'; }).join(', ') + ')' : '') + ' |';
+            }).join('\n') +
+            '\n\n`/model` ohne Zusatz gilt wie in Telegram nur für diese Session, mit `--global` wird es der Standard. ' +
+            'Mit `//text` schickst du Text, der mit „/“ beginnt, unverändert an Hermes.');
+        return;
+    }
 }
 
 // ---------------------------------------------------------------------
