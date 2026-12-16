@@ -16,6 +16,26 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.3] — 2026-12-16
+
+🧠 **Modellauswahl im Chat funktioniert auch mit älteren Hermes-Versionen.**
+
+### Fixed
+- **Chat / `/model`:** Mit Hermes-Versionen vor v0.13 (Mai 2026) kam beim
+  Öffnen der Modellauswahl „Hermes-Module nicht importierbar: cannot import
+  name 'list_picker_providers'“. Das Portal fragt jetzt nacheinander ab,
+  was die installierte Version anbietet: die Telegram-Auswahlliste, die
+  Liste der eingerichteten Provider oder bei sehr alten Versionen die
+  bekannten Modelle je Provider. Als letzte Stufe zeigt es die Modelle aus
+  `config.yaml` (aktuelles Modell und eigene Endpunkte). Ein Hinweis im
+  Fenster sagt, wenn die Liste wegen einer älteren Version kürzer ist.
+- **Chat:** Kennt die installierte Hermes-Version eine Startoption nicht
+  (z. B. `--reasoning` oder einen Provider bei `--provider`), wird die
+  Option weggelassen und die Nachricht trotzdem gesendet. Im Chat steht
+  dann ein kurzer Hinweis.
+
+---
+
 ## [1.4.2] — 2026-12-16
 
 🧠 **Chat zeigt das aktive Modell und versteht Slash-Befehle,

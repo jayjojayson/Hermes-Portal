@@ -341,12 +341,18 @@ def delete_session(session_id: str) -> Dict[str, Any]:
 #   per ``hermes config set`` in die config.yaml.
 
 _MODEL_SCRIPT = r"""
-import json, os, sys
+import inspect, json, os, sys
 home = sys.argv[2]
 os.environ.setdefault("HERMES_HOME", home)
 for p in (os.path.join(home, "hermes-agent"),):
     if os.path.isdir(p) and p not in sys.path:
         sys.path.insert(0, p)
+# Hermes' .env (API-Keys) laden, damit erkannt wird, welche Provider nutzbar sind
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(home, ".env"), override=False)
+except Exception:
+    pass
 
 
 def out(obj):
@@ -354,17 +360,28 @@ def out(obj):
 
 
 def load_cfg():
-    import yaml
     path = os.path.join(home, "config.yaml")
     try:
+        import yaml
         with open(path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
-    except FileNotFoundError:
+    except Exception:
         cfg = {}
     m = cfg.get("model") or {}
     if isinstance(m, str):
         m = {"default": m}
     return cfg, m
+
+
+def call(fn, **kw):
+    # Nur die Argumente übergeben, die die installierte Hermes-Version kennt
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return fn(**kw)
+    if any(p.kind == p.VAR_KEYWORD for p in params.values()):
+        return fn(**kw)
+    return fn(**dict((k, v) for k, v in kw.items() if k in params))
 
 
 def custom(cfg):
@@ -375,43 +392,144 @@ def custom(cfg):
         return cfg.get("custom_providers")
 
 
+def norm(p):
+    return {"slug": p.get("slug") or p.get("id"), "name": p.get("name") or p.get("label") or p.get("slug") or p.get("id"),
+            "models": [str(x[0] if isinstance(x, (list, tuple)) else x) for x in (p.get("models") or [])][:80],
+            "total_models": p.get("total_models") or len(p.get("models") or []),
+            "is_current": bool(p.get("is_current"))}
+
+
+def from_config(cfg, m):
+    # Letzte Stufe: nur was in config.yaml steht (aktuelles Modell, eigene Endpunkte)
+    res = []
+    cur = m.get("default") or ""
+    if cur:
+        res.append({"slug": m.get("provider") or "auto", "name": (m.get("provider") or "Aktuell") + " (config.yaml)",
+                    "models": [cur], "total_models": 1, "is_current": True})
+    for c in (cfg.get("custom_providers") or []):
+        if not isinstance(c, dict):
+            continue
+        name = c.get("name") or c.get("base_url") or "custom"
+        models = c.get("models") or ([c.get("model")] if c.get("model") else [])
+        if isinstance(models, dict):
+            models = list(models.keys())
+        res.append({"slug": "custom:" + str(name).strip().lower().replace(" ", "-"), "name": str(name),
+                    "models": [str(x) for x in models if x], "total_models": len(models), "is_current": False})
+    provs = cfg.get("providers")
+    if isinstance(provs, dict):
+        for slug, pc in provs.items():
+            models = (pc or {}).get("models") if isinstance(pc, dict) else None
+            if isinstance(models, dict):
+                models = list(models.keys())
+            if models:
+                res.append({"slug": str(slug), "name": str(slug), "models": [str(x) for x in models],
+                            "total_models": len(models), "is_current": False})
+    return res
+
+
 def act_list(refresh):
     cfg, m = load_cfg()
-    from hermes_cli.model_switch import list_picker_providers
+    notes = []
+    kw = dict(current_provider=m.get("provider", "") or "", current_base_url=m.get("base_url", "") or "",
+              current_model=m.get("default", "") or "", user_providers=cfg.get("providers"),
+              custom_providers=custom(cfg), max_models=80)
+    excl = (cfg.get("model_catalog") or {}).get("excluded_providers")
+    if isinstance(excl, list):
+        kw["excluded_providers"] = excl
     if refresh:
         try:
             from hermes_cli.models import clear_provider_models_cache
             clear_provider_models_cache()
         except Exception:
             pass
-    excl = (cfg.get("model_catalog") or {}).get("excluded_providers")
-    provs = list_picker_providers(
-        current_provider=m.get("provider", "") or "", current_base_url=m.get("base_url", "") or "",
-        current_model=m.get("default", "") or "", user_providers=cfg.get("providers"),
-        custom_providers=custom(cfg), max_models=80,
-        excluded_providers=excl if isinstance(excl, list) else None)
-    res = []
-    for p in provs:
-        res.append({"slug": p.get("slug"), "name": p.get("name") or p.get("slug"),
-                    "models": list(p.get("models") or [])[:80],
-                    "total_models": p.get("total_models"),
-                    "is_current": bool(p.get("is_current"))})
-    out({"providers": res, "current": {"model": m.get("default", ""), "provider": m.get("provider", "")}})
+    provs, source = None, ""
+    try:
+        import hermes_cli.model_switch as ms
+    except Exception as ex:
+        ms = None
+        notes.append("hermes_cli.model_switch: %s" % ex)
+    # Stufe 1/2: Picker-Liste (Hermes >= 0.13) bzw. authentifizierte Provider
+    for fname in ("list_picker_providers", "list_authenticated_providers"):
+        fn = getattr(ms, fname, None) if ms else None
+        if fn is None:
+            continue
+        try:
+            provs = [norm(p) for p in call(fn, **kw) or []]
+            source = fname
+            break
+        except Exception as ex:
+            notes.append("%s: %s" % (fname, ex))
+    # Stufe 3: ältere Hermes-Versionen – Providerliste + kuratierte Modelle
+    if provs is None:
+        try:
+            import hermes_cli.models as hm
+            lister = getattr(hm, "list_available_providers", None)
+            ids = getattr(hm, "provider_model_ids", None) or getattr(hm, "curated_models_for_provider", None)
+            if lister and ids:
+                provs = []
+                for p in lister() or []:
+                    pid = p.get("id") or p.get("slug")
+                    if not pid or (p.get("authenticated") is False and pid != (m.get("provider") or "")):
+                        continue
+                    try:
+                        models = call(ids, provider=pid) if "provider" in str(inspect.signature(ids)) else ids(pid)
+                    except Exception:
+                        models = []
+                    provs.append(norm({"slug": pid, "name": p.get("label") or pid, "models": models or [],
+                                       "is_current": pid == m.get("provider")}))
+                provs = [p for p in provs if p["models"] or p["slug"] == "custom"]
+                source = "list_available_providers"
+        except Exception as ex:
+            notes.append("hermes_cli.models: %s" % ex)
+    # Eigene Endpunkte aus config.yaml ergänzen bzw. als letzte Stufe nutzen
+    extra = from_config(cfg, m)
+    if not provs:
+        provs, source = extra, "config.yaml"
+    else:
+        known = set(p["slug"] for p in provs)
+        provs += [p for p in extra[1:] if p["slug"] not in known and p["models"]]
+        cur = m.get("default") or ""
+        if cur and not any(cur in p["models"] for p in provs) and extra:
+            same = [p for p in provs if p["slug"] == (m.get("provider") or "")]
+            if same:
+                same[0]["models"].insert(0, cur)   # aktuelles Modell oben einreihen
+            else:
+                provs.insert(0, extra[0])
+    out({"providers": provs, "source": source, "notes": notes[:5],
+         "current": {"model": m.get("default", ""), "provider": m.get("provider", "")}})
 
 
 def act_resolve(model, provider, cur_model, cur_provider):
     cfg, m = load_cfg()
-    from hermes_cli.model_switch import switch_model
-    r = switch_model(raw_input=model, current_provider=cur_provider or m.get("provider", "") or "",
-                     current_model=cur_model or m.get("default", "") or "",
-                     current_base_url=m.get("base_url", "") or "", explicit_provider=provider or "",
-                     user_providers=cfg.get("providers"), custom_providers=custom(cfg))
-    if not r.success:
-        out({"ok": False, "error": r.error_message or "Modell nicht gefunden"})
+    unchecked = {"ok": True, "model": model, "provider": provider, "unchecked": True}
+    try:
+        from hermes_cli.model_switch import switch_model
+    except Exception:
+        out(unchecked)
         return
-    out({"ok": True, "model": r.new_model, "provider": r.target_provider,
-         "base_url": r.base_url or "", "api_mode": r.api_mode or "",
-         "label": r.provider_label or "", "warning": r.warning_message or ""})
+    try:
+        params = inspect.signature(switch_model).parameters
+    except (TypeError, ValueError):
+        params = {}
+    raw = model
+    if provider and "explicit_provider" not in params and not model.startswith(provider + ":"):
+        raw = "%s:%s" % (provider, model)   # ältere Versionen: provider:model-Syntax
+    try:
+        r = call(switch_model, raw_input=raw, current_provider=cur_provider or m.get("provider", "") or "",
+                 current_model=cur_model or m.get("default", "") or "",
+                 current_base_url=m.get("base_url", "") or "", explicit_provider=provider or "",
+                 user_providers=cfg.get("providers"), custom_providers=custom(cfg))
+    except Exception as ex:
+        unchecked["warning"] = "Konnte nicht vorab geprüft werden: %s" % ex
+        out(unchecked)
+        return
+    if not getattr(r, "success", False):
+        out({"ok": False, "error": getattr(r, "error_message", "") or "Modell nicht gefunden"})
+        return
+    out({"ok": True, "model": getattr(r, "new_model", "") or model,
+         "provider": getattr(r, "target_provider", "") or provider,
+         "base_url": getattr(r, "base_url", "") or "", "api_mode": getattr(r, "api_mode", "") or "",
+         "label": getattr(r, "provider_label", "") or "", "warning": getattr(r, "warning_message", "") or ""})
 
 
 try:
@@ -422,8 +540,6 @@ try:
         act_resolve(*sys.argv[3:7])
     else:
         out({"error": "unbekannte Aktion"})
-except ImportError as ex:
-    out({"error": "Hermes-Module nicht importierbar: %s" % ex, "code": "noimport"})
 except Exception as ex:
     out({"error": "%s: %s" % (type(ex).__name__, ex)})
 """
@@ -562,6 +678,7 @@ class ChatJob:
         self.id = uuid.uuid4().hex[:12]
         self.settings = dict(settings or {})
         self.title = title
+        self.notices: List[str] = []
         self.message = message
         self.session_id = session_id
         self.is_new = session_id is None
@@ -581,6 +698,7 @@ class ChatJob:
             "is_new": self.is_new, "reply": self.reply, "error": self.error,
             "message": self.message, "elapsed": round((self.finished or time.time()) - self.started, 1),
             "model": self.settings.get("model", ""),
+            "notices": list(self.notices),
         }
 
 
@@ -650,7 +768,7 @@ def _build_argv(job: ChatJob, skip: frozenset = frozenset()) -> List[str]:
     st = job.settings
     if st.get("model") and "--model" not in skip:
         argv += ["-m", st["model"]]
-        if st.get("provider"):
+        if st.get("provider") and "--provider" not in skip:
             argv += ["--provider", st["provider"]]
     if st.get("reasoning") and "--reasoning" not in skip:
         argv += ["--reasoning", st["reasoning"]]
@@ -724,15 +842,23 @@ def _run_job(job: ChatJob) -> None:
                 job.status = "stopped"
                 job.reply = _clean_reply(out)
                 return
-            if res.returncode != 0 and attempts <= 3:
+            if res.returncode != 0 and attempts <= 5:
                 low = err.lower()
                 # Ältere Hermes-Versionen kennen manche Optionen noch nicht.
                 if "unrecognized" in low or "no such option" in low:
                     unknown = [o for o in ("--source", "--reasoning", "--model", "--provider")
                                if o in err and o not in skip]
                     if unknown:
-                        skip.update("--model" if o == "--provider" else o for o in unknown)
+                        skip.update(unknown)
+                        job.notices.append("Diese Hermes-Version kennt " + ", ".join(
+                            "`%s`" % o for o in unknown) + " noch nicht – die Option wurde weggelassen.")
                         continue
+                # Ältere Versionen erlauben bei --provider nur eine feste Liste
+                if "invalid choice" in low and "--provider" in err and "--provider" not in skip:
+                    skip.add("--provider")
+                    job.notices.append("Diese Hermes-Version kennt den Provider `%s` als Startoption "
+                                       "nicht – Hermes wählt den Provider selbst." % job.settings.get("provider", ""))
+                    continue
                 # Abgebrochener Turn blockiert das Fortsetzen (Exit 3) → quittieren, neu versuchen.
                 if res.returncode == 3 and job.session_id and not job.is_new:
                     client.hermes(["sessions", "discard", job.session_id, "--yes"], timeout=30)

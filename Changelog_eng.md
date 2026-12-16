@@ -16,6 +16,25 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.3] — 2026-12-16
+
+🧠 **Model picker in the chat also works with older Hermes versions.**
+
+### Fixed
+- **Chat / `/model`:** with Hermes versions before v0.13 (May 2026),
+  opening the model picker failed with "cannot import name
+  'list_picker_providers'". The Portal now checks what the installed
+  version offers, in order: the Telegram picker list, the list of
+  configured providers, or for very old versions the known models per
+  provider. As a last step it shows the models from `config.yaml` (current
+  model and custom endpoints). A note in the dialog says when the list is
+  shorter because of an older version.
+- **Chat:** if the installed Hermes version does not know a start option
+  (e.g. `--reasoning` or a provider for `--provider`), the option is left
+  out and the message is still sent, with a short note in the chat.
+
+---
+
 ## [1.4.2] — 2026-12-16
 
 🧠 **Chat shows the active model and understands slash commands, Usage

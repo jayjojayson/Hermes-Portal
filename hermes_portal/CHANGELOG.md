@@ -3,6 +3,13 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.3
+
+- **🧠 Modellauswahl im Chat** funktioniert jetzt auch mit älteren
+  Hermes-Versionen (Fehler „cannot import name 'list_picker_providers'“).
+- Unbekannte Startoptionen älterer Hermes-Versionen werden weggelassen,
+  statt die Nachricht abzubrechen.
+
 ## 1.4.2
 
 - **🧠 Chat zeigt das aktive Modell** und wechselt es wie `/model` in

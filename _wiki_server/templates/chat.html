@@ -616,6 +616,7 @@ body[data-page="chat"] .footer {
 }
 .model-current { font-size: 0.82rem; color: var(--text-dim); margin: 10px 0; line-height: 1.5; }
 .model-current code { color: var(--text); }
+.model-source-hint { margin-top: 6px; font-size: 0.76rem; color: var(--text-dim); }
 .model-scope { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.85rem; }
 .model-scope label { display: flex !important; gap: 6px; align-items: center; color: var(--text) !important; cursor: pointer; margin: 0 !important; }
 .model-list { flex: 1; overflow-y: auto; min-height: 160px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; }
@@ -1885,6 +1886,7 @@ function finishJob(j) {
     state.job = null;
     updateTyping();
     var after = function () {
+        (j.notices || []).forEach(function (n) { addLocalNote('ℹ️ ' + n); });
         if (j.status === 'error') {
             addLocalNote(j.error || '⚠️ Unbekannter Fehler');
         } else if (j.status === 'stopped') {
@@ -2001,6 +2003,17 @@ function loadModelList(refresh) {
     if (!_modelList || refresh) box.innerHTML = '<div class="chat-files-empty">Lade Modelle …</div>';
     return api('/api/chat/models' + (refresh ? '?refresh=1' : '')).then(function (d) {
         _modelList = d.providers || [];
+        var hintId = 'model-source-hint', old = document.getElementById(hintId);
+        if (old) old.remove();
+        if (d.source && d.source !== 'list_picker_providers') {
+            var hint = document.createElement('div');
+            hint.id = hintId;
+            hint.className = 'model-source-hint';
+            hint.textContent = d.source === 'config.yaml'
+                ? 'ℹ️ Deine Hermes-Version liefert keine Modellliste – angezeigt werden nur Modelle aus config.yaml. Andere Modelle unten eintragen.'
+                : 'ℹ️ Ältere Hermes-Version: die Liste zeigt die bekannten Modelle der eingerichteten Provider. Ein Hermes-Update bringt die vollständige Auswahl wie in Telegram.';
+            document.getElementById('model-current').appendChild(hint);
+        }
         var sel = document.getElementById('model-custom-provider');
         sel.innerHTML = '<option value="">Provider: automatisch</option>' + _modelList.map(function (p) {
             return '<option value="' + escapeAttr(p.slug) + '">' + escapeHtml(p.name || p.slug) + '</option>';
