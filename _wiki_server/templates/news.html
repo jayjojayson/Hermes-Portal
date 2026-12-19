@@ -4,9 +4,8 @@
 
 {% block extra_head %}
 <style>
-.news-wrap { max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; }
+.news-wrap { max-width: 1100px; margin: 0 auto; padding: 0; }
 .news-header { display: flex; align-items: center; gap: 12px; margin-bottom: 1rem; flex-wrap: wrap; }
-.news-header h1 { margin: 0; font-size: 1.6rem; }
 .news-header .pill {
     background: var(--bg-secondary, #1a1d24); color: var(--text-secondary);
     padding: 4px 10px; border-radius: 999px; font-size: 0.8rem;
@@ -152,15 +151,16 @@
 
 {% block content %}
 <div class="news-wrap">
-    <div class="news-header">
-        <h1>📰 {{ t('news.title') }}</h1>
-        <span class="pill" id="news-count">—</span>
-        <span style="margin-left:auto; font-size: 0.85rem; color: var(--text-secondary);">
-            {{ t('news.subtitle') }}
-        </span>
-        <button class="btn-sm btn-sm-secondary" onclick="loadNews()" style="font-size:0.78rem;">
-            🔄 {{ t('common.refresh') }}
-        </button>
+    <div class="news-header page-head">
+        <div class="page-head-main">
+            <h1 class="page-title">{{ t('news.title') }} <span class="accent">{</span> feed <span class="accent">}</span></h1>
+            <div class="page-sub"><span class="pill" id="news-count">—</span><span>{{ t('news.subtitle') }}</span></div>
+        </div>
+        <div class="page-tools">
+            <button class="btn-sm btn-sm-secondary" onclick="loadNews()" style="font-size:0.78rem;">
+                🔄 {{ t('common.refresh') }}
+            </button>
+        </div>
     </div>
 
     <div id="news-content">

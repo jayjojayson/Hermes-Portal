@@ -16,6 +16,44 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.4] — 2026-12-19
+
+💬 **Telegram sessions always visible, OpenRouter in the model picker,
+folder sizes in the Explorer and consistent page headers.**
+
+### Added
+- **Chat / sessions:** filter by origin above the session list ("All",
+  "💻 Direct", "📱 Telegram" and other messengers if present). The
+  choice is remembered.
+- **Chat / sessions:** running sessions are listed first under "Aktiv"
+  with a green dot (active within the last 15 minutes and not ended).
+- **Explorer:** folders show their size. Below the list the portal shows
+  how much the exchange folder (e.g. `/mnt/austausch`) uses in total,
+  plus the free space of the disk with a usage bar. Sizes are computed
+  in the background after the page loads (`du` on the agent host) and
+  can be recalculated with ⟳.
+
+### Changed
+- **Consistent page headers:** Dashboard, Wiki, News, Briefing, Tasks,
+  Activity and Settings share the same heading (size, colour, `{ … }`
+  accent, monospace subtitle). Explorer and Chat stay without a heading.
+
+### Fixed
+- **Chat / sessions:** Telegram sessions were missing from the normal
+  list once Hermes had created a follow-up session after `/new`,
+  `/reset` or the automatic daily/idle reset. The portal treated them as
+  subagents. It now uses the same rule as Hermes itself: only real
+  subagent and delegation runs are hidden.
+- **Chat / `/model`:** providers that are set up in Hermes but were
+  missing from the list (e.g. OpenRouter as the default provider in
+  `config.yaml`, with an API key in `.env`, or as fallback/delegation)
+  now appear with their known models.
+- **Briefing:** with the side menu expanded, content slid under the
+  sidebar or past the edge. Agent-generated pages are now indented next
+  to the menu as a whole, and grids and images may shrink.
+
+---
+
 ## [1.4.3] — 2026-12-16
 
 🧠 **Model picker in the chat also works with older Hermes versions.**

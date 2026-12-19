@@ -560,6 +560,72 @@ body:not(.collapsed) .sidebar-float-open-btn {
 }
 
 /* ========================================================================
+   Einheitliche Seitenüberschrift (v1.4.4)
+   ========================================================================
+   Gleiche Größe, Farbe und Akzente auf allen Hauptseiten (Startseite,
+   Wiki, News, Briefing, Tasks, Activity, Settings). Explorer und Chat
+   bleiben bewusst ohne Überschrift.
+*/
+.page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    margin: 0 0 1.5rem;
+}
+body .page-head { margin: 0 0 1.5rem; }
+.page-head .page-head-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.page-head .page-title,
+html.hp-blog .hero h2,
+html.hp-blog main > article.post.full > h2:first-child {
+    font-family: var(--font);
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin: 0;
+}
+.page-head .page-title .accent { color: var(--accent-2); }
+.page-head .page-title .accent-mono {
+    color: var(--accent-2); font-family: var(--mono); font-weight: 500; font-size: 0.8em;
+}
+.page-head .page-sub,
+html.hp-blog .hero p,
+html.hp-blog main > article.post.full > h2:first-child + .meta {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    color: var(--text-dim);
+    letter-spacing: 0.02em;
+    margin: 0;
+}
+.page-head .page-sub { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.page-head .page-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-head .pill {
+    background: var(--surface2); color: var(--text-dim);
+    padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-family: var(--mono);
+    border: 1px solid var(--border);
+}
+/* Agent-Seiten (Briefing): Hero-Band wie die übrigen Seitenköpfe darstellen */
+html.hp-blog .hero {
+    background: none;
+    border-bottom: 0;
+    max-width: 1280px;
+    margin: 0 auto 1.5rem;
+    padding: 24px 22px 0;
+    box-sizing: border-box;
+}
+html.hp-blog .hero::before { display: none; }
+html.hp-blog .hero h2 { margin-bottom: 4px; }
+@media (max-width: 768px) {
+    .page-head .page-title,
+    html.hp-blog .hero h2,
+    html.hp-blog main > article.post.full > h2:first-child { font-size: 1.4rem; }
+    html.hp-blog .hero { padding: 16px 5px 0; }
+}
+
+/* ========================================================================
    Hero
    ======================================================================== */
 .hero {
@@ -1454,6 +1520,40 @@ input:focus, select:focus, textarea:focus {
     font-size: 1.1em;
 }
 .preview-content .close:hover { border-color: var(--accent); background: var(--accent-glow); }
+
+/* ========================================================================
+   Blog-Seiten (News, Aufgaben, Briefing) mit ausgeklappter Sidebar (v1.4.4)
+   ========================================================================
+   Vom Agenten erzeugte Seiten haben oft Bereiche außerhalb von <main>
+   (z. B. ein Hero-Banner) oder eigene Breiten. Statt nur <main> einzurücken,
+   rückt das Portal hier den ganzen Seiteninhalt neben die Sidebar, damit
+   nichts unter ihr verschwindet oder über den Rand ragt. ``html.hp-blog``
+   setzt _serve_blog_file() nur für diese Seiten.
+*/
+@media (min-width: 1280px) {
+    html.hp-blog body.has-sidebar {
+        padding-left: 220px;
+        box-sizing: border-box;
+        transition: padding-left 0.25s ease;
+    }
+    html.hp-blog body.has-sidebar.collapsed { padding-left: 0; }
+    html.hp-blog body.has-sidebar > .site-header { margin-left: -220px; }
+    html.hp-blog body.has-sidebar.collapsed > .site-header { margin-left: 0; }
+    html.hp-blog body.has-sidebar main,
+    html.hp-blog body.has-sidebar .container { padding-left: 22px; }
+    html.hp-blog body.has-sidebar.collapsed main,
+    html.hp-blog body.has-sidebar.collapsed .container { padding-left: 24px; }
+}
+html.hp-blog main article, html.hp-blog main section,
+html.hp-blog main .card, html.hp-blog main .post { max-width: 100%; min-width: 0; box-sizing: border-box; }
+html.hp-blog main img, html.hp-blog main iframe, html.hp-blog main video,
+html.hp-blog main svg, html.hp-blog main canvas { max-width: 100%; height: auto; }
+html.hp-blog main table { max-width: 100%; display: block; overflow-x: auto; }
+html.hp-blog main pre { max-width: 100%; overflow-x: auto; }
+/* Raster in Agent-Seiten dürfen schrumpfen statt überzulaufen */
+html.hp-blog main [class*="grid"] > *,
+html.hp-blog main [style*="grid"] > *,
+html.hp-blog main [class*="row"] > * { min-width: 0; overflow-wrap: anywhere; }
 
 /* ========================================================================
    Mobile / Schmale Viewports

@@ -679,6 +679,22 @@ body[data-page="chat"] .footer {
     display: inline-block; animation: send-pulse 1.2s ease-in-out infinite;
 }
 .chat-list-error { padding: 14px; font-size: 0.8rem; color: var(--danger); line-height: 1.5; }
+/* v1.4.4: Herkunft (Telegram / direkt) und aktive Sessions */
+.chat-channel-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 14px 8px; }
+.chat-channel-tabs:empty { display: none; }
+.chat-channel-tab {
+    background: none; border: 1px solid var(--border); border-radius: 999px; cursor: pointer;
+    color: var(--text-dim); font-size: 0.72rem; padding: 3px 9px; line-height: 1.4;
+}
+.chat-channel-tab:hover { color: var(--text); border-color: var(--accent); }
+.chat-channel-tab.active { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
+.chat-channel-tab .cnt { opacity: 0.7; margin-left: 3px; }
+.chat-sidebar.collapsed .chat-channel-tabs { display: none; }
+.chat-list-item .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #22c55e; display: inline-block;
+    box-shadow: 0 0 0 2px rgba(34,197,94,0.18);
+}
+.chat-list-meta .badge.ch-telegram { color: #38bdf8; border-color: rgba(56,189,248,0.45); }
 
 .chat-area-header { gap: 8px; }
 .chat-area-header h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -785,6 +801,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
         <div class="chat-search">
             <input type="text" id="chat-search-input" placeholder="{{ t('chat.session.search') }}" oninput="renderSessionList()">
         </div>
+        <div class="chat-channel-tabs" id="chat-channel-tabs" role="tablist" aria-label="Sessions nach Herkunft filtern"></div>
         <label class="chat-list-filter" title="Zeigt auch Cron-, Webhook-, Subagent- und archivierte Sessions">
             <input type="checkbox" id="chat-show-all" onchange="loadSessions()"> Alle Sessions (inkl. Cron &amp; Subagents)
         </label>
@@ -1170,6 +1187,47 @@ function loadSessions(silent) {
         });
 }
 
+// Herkunft: Telegram & andere Messenger vs. direkter Chat (CLI, Portal, Desktop)
+var CHANNEL_LABELS = { all: 'Alle', direct: '💻 Direkt', telegram: '📱 Telegram', auto: '⚙️ Automatisch' };
+state.channel = localStorage.getItem('hermesChatChannel') || 'all';
+
+function sessionChannel(s) {
+    if (s.channel) return s.channel;
+    var src = (s.source || '').toLowerCase();
+    if (!src || src === 'cli' || src === 'portal' || src === 'desktop' || src === 'tui' || src === 'api_server') return 'direct';
+    return src;
+}
+
+function channelLabel(ch) {
+    return CHANNEL_LABELS[ch] || ('💬 ' + ch.charAt(0).toUpperCase() + ch.slice(1));
+}
+
+function renderChannelTabs() {
+    var box = document.getElementById('chat-channel-tabs');
+    if (!box) return;
+    var counts = {};
+    state.sessions.forEach(function (s) { var c = sessionChannel(s); counts[c] = (counts[c] || 0) + 1; });
+    var order = ['direct', 'telegram'].concat(Object.keys(counts).filter(function (c) {
+        return c !== 'direct' && c !== 'telegram' && c !== 'auto';
+    }).sort());
+    if (counts.auto) order.push('auto');
+    order = order.filter(function (c) { return counts[c]; });
+    if (state.channel !== 'all' && !counts[state.channel]) state.channel = 'all';
+    if (order.length < 2) { box.innerHTML = ''; return; }
+    box.innerHTML = ['all'].concat(order).map(function (c) {
+        var n = c === 'all' ? state.sessions.length : counts[c];
+        return '<button type="button" class="chat-channel-tab' + (state.channel === c ? ' active' : '') +
+            '" data-ch="' + escapeAttr(c) + '">' + escapeHtml(channelLabel(c)) + '<span class="cnt">' + n + '</span></button>';
+    }).join('');
+    box.querySelectorAll('.chat-channel-tab').forEach(function (b) {
+        b.addEventListener('click', function () {
+            state.channel = b.getAttribute('data-ch');
+            localStorage.setItem('hermesChatChannel', state.channel);
+            renderSessionList();
+        });
+    });
+}
+
 function sessionTitle(s) {
     if (s.title) return s.title;
     if (s.preview) return s.preview.replace(/\s+/g, ' ').slice(0, 60);
@@ -1196,19 +1254,26 @@ function renderSessionList() {
     var el = document.getElementById('chat-list');
     if (!el) return;
     var q = (document.getElementById('chat-search-input').value || '').toLowerCase();
+    renderChannelTabs();
     var list = state.sessions.filter(function (s) {
+        if (state.channel !== 'all' && sessionChannel(s) !== state.channel) return false;
         if (!q) return true;
-        return (sessionTitle(s) + ' ' + (s.preview || '') + ' ' + s.id).toLowerCase().indexOf(q) >= 0;
+        return (sessionTitle(s) + ' ' + (s.preview || '') + ' ' + s.id + ' ' + (s.source || '')).toLowerCase().indexOf(q) >= 0;
     });
+    // Laufende Sessions (Antwort läuft oder in den letzten Minuten aktiv) stehen oben
+    var activeList = list.filter(function (s) { return isRunning(s.id) || s.live; });
+    if (activeList.length) {
+        list = activeList.concat(list.filter(function (s) { return activeList.indexOf(s) < 0; }));
+    }
     if (!list.length) {
-        el.innerHTML = '<div class="chat-files-empty">' + (q ? 'Keine Treffer.' :
+        el.innerHTML = '<div class="chat-files-empty">' + (q || state.channel !== 'all' ? 'Keine Treffer.' :
             escapeHtml(_T('chat.session.empty_line1')) + '<br>' + escapeHtml(_T('chat.session.empty_line2'))) + '</div>';
         return;
     }
     var html = '', lastGroup = null;
     list.forEach(function (s) {
         var ts = s.last_active || s.started_at;
-        var group = dayGroup(ts);
+        var group = activeList.indexOf(s) >= 0 ? 'Aktiv' : dayGroup(ts);
         if (group !== lastGroup) {
             html += '<div class="chat-list-group">' + escapeHtml(group) + '</div>';
             lastGroup = group;
@@ -1216,9 +1281,10 @@ function renderSessionList() {
         var active = s.id === state.sessionId ? ' active' : '';
         var meta = [];
         if (isRunning(s.id)) meta.push('<span class="running-dot" title="Antwort läuft"></span>');
+        else if (s.live) meta.push('<span class="live-dot" title="Gerade aktiv (noch nicht beendet)"></span>');
         meta.push('<span>' + escapeHtml(formatTs(ts, true)) + '</span>');
         if (s.message_count) meta.push('<span>' + s.message_count + ' Nachr.</span>');
-        if (s.source && s.source !== 'cli') meta.push('<span class="badge">' + escapeHtml(s.source) + '</span>');
+        if (s.source && s.source !== 'cli') meta.push('<span class="badge ch-' + escapeAttr(sessionChannel(s)) + '">' + escapeHtml(s.source) + '</span>');
         if (s.pinned) meta.push('<span title="angepinnt">📌</span>');
         html += '<div class="chat-list-item' + active + '" data-sid="' + escapeAttr(s.id) + '" title="' + escapeAttr(s.id) + '">' +
             '<span class="chat-list-title">' + escapeHtml(sessionTitle(s)) + '</span>' +

@@ -3,6 +3,20 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.4
+
+- **📱 Telegram-Sessions** erscheinen wieder in der normalen Chat-Liste,
+  auch nach `/new` oder dem automatischen Reset. Neu: Filter „Direkt /
+  Telegram“ und laufende Sessions oben unter „Aktiv“.
+- **🧠 OpenRouter und weitere eingerichtete Provider** stehen in der
+  Modellauswahl.
+- **📂 Explorer zeigt Ordnergrößen** und die Gesamtbelegung des
+  Austausch-Ordners samt freiem Speicher.
+- **☕ Briefing** ragt bei ausgeklapptem Seitenmenü nicht mehr über den
+  Rand.
+- **🎨 Einheitliche Überschriften** auf allen Hauptseiten außer Explorer
+  und Chat.
+
 ## 1.4.3
 
 - **🧠 Modellauswahl im Chat** funktioniert jetzt auch mit älteren

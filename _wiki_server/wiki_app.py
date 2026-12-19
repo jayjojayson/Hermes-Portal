@@ -2685,6 +2685,8 @@ def _serve_blog_file(filename: str):
             # Favicon-Backup (falls Blog-HTML keinen <link rel="icon"> hat)
             '<link rel="icon" href="/static/portal/logo.png" type="image/png">'
             '<script>'
+            # Markiert Blog-Seiten für die Sidebar-Einrückung in style.css (v1.4.4)
+            'document.documentElement.classList.add("hp-blog");'
             f'window.HP_INGRESS_PATH={json_module.dumps(prefix)};'
             f'window.HP_BRAND={json_module.dumps(agent)};'
             f'window.HP_PORTAL_NAME="Hermes Portal";'
@@ -3121,6 +3123,86 @@ def explorer_browse(subpath=""):
         missing=False,
         absolute_path=target,
     )
+
+
+# ---- Explorer: Ordnergrößen und Belegung (v1.4.4) ---------------------
+
+_DU_CACHE: dict = {}
+_DU_LOCK = threading.Lock()
+_DU_TTL = 120  # Sekunden
+
+
+def _du_children(target: str) -> Optional[dict]:
+    """Größe (Bytes) jedes Unterordners von *target* plus Gesamtgröße.
+
+    Läuft per ``du -k -d 1`` auf dem Agent-Host (lokal oder SSH), damit die
+    Ordner nicht übers Netz gezählt werden müssen. ``-d 1`` verstehen GNU-,
+    BSD- und Busybox-``du``. Ergebnis wird kurz gecacht.
+    """
+    import time as _t
+    now = _t.time()
+    with _DU_LOCK:
+        hit = _DU_CACHE.get(target)
+        if hit and now - hit[0] < _DU_TTL:
+            return hit[1]
+    res = get_client().run(["du", "-k", "-d", "1", target], timeout=90)
+    if not res.stdout.strip():
+        return None
+    base = target.rstrip("/") or "/"
+    sizes: dict = {}
+    total = None
+    for line in res.stdout.splitlines():
+        kb, _, path = line.partition("\t")
+        try:
+            n = int(kb.strip()) * 1024
+        except ValueError:
+            continue
+        path = path.rstrip("/") or "/"
+        if path == base:
+            total = n
+        elif path.startswith(base.rstrip("/") + "/"):
+            sizes[path[len(base.rstrip("/")) + 1:]] = n
+    data = {"sizes": sizes, "total": total, "partial": not res.ok,
+            "timeout": "Timeout" in (res.stderr or "")}
+    with _DU_LOCK:
+        _DU_CACHE[target] = (now, data)
+    return data
+
+
+@app.route("/api/explorer/sizes")
+def api_explorer_sizes():
+    """Ordnergrößen im aktuellen Explorer-Ordner + Belegung des Austausch-Ordners."""
+    target = _safe_resolve(request.args.get("path", ""))
+    root_str = str(SHARED_ROOT).rstrip("/")
+    if request.args.get("refresh") == "1":
+        with _DU_LOCK:
+            _DU_CACHE.pop(target, None)
+            _DU_CACHE.pop(root_str, None)
+    data = _du_children(target)
+    if data is None:
+        return jsonify({"error": "Ordnergrößen konnten nicht ermittelt werden (du nicht verfügbar?)"}), 502
+    out = {
+        "sizes": {k: {"bytes": v, "human": _human_size(v)} for k, v in data["sizes"].items()},
+        "folder_total": data["total"],
+        "folder_total_human": _human_size(data["total"]) if data["total"] is not None else "",
+        "partial": data["partial"],
+    }
+    # Gesamtbelegung des Austausch-Ordners (Wurzel) und des Datenträgers
+    root = data if target == root_str else _du_children(root_str)
+    if root and root.get("total") is not None:
+        out["root_total"] = root["total"]
+        out["root_total_human"] = _human_size(root["total"])
+    out["root_path"] = root_str
+    try:
+        fs = get_client().statvfs(root_str)
+    except Exception:
+        fs = None
+    if fs:
+        total, free = fs
+        out["disk_total_human"] = _human_size(total)
+        out["disk_free_human"] = _human_size(free)
+        out["disk_used_pct"] = round((total - free) * 100.0 / total, 1) if total else None
+    return jsonify(out)
 
 
 @app.route("/explorer/upload", methods=["POST"])

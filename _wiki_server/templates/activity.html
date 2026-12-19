@@ -163,10 +163,10 @@
 {% endblock %}
 
 {% block content %}
-<div class="act-hero">
-    <div>
-        <h1>{{ t('activity.title') }} <span class="accent">// hermes log</span></h1>
-        <div class="meta">
+<div class="act-hero page-head">
+    <div class="page-head-main">
+        <h1 class="page-title">{{ t('activity.title') }} <span class="accent">{</span> hermes log <span class="accent">}</span></h1>
+        <div class="meta page-sub">
             {% if log_path %}
             <span class="dot"></span>
             <span>Live-Tail · <code>{{ log_path }}</code></span>

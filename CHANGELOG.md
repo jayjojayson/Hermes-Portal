@@ -16,6 +16,47 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.4] — 2026-12-19
+
+💬 **Telegram-Sessions immer sichtbar, OpenRouter in der Modellauswahl,
+Ordnergrößen im Explorer und einheitliche Seitenköpfe.**
+
+### Added
+- **Chat / Sessions:** Filter nach Herkunft über der Session-Liste
+  („Alle“, „💻 Direkt“, „📱 Telegram“ und weitere Messenger, falls
+  vorhanden). Die Auswahl bleibt gespeichert.
+- **Chat / Sessions:** Laufende Sessions stehen oben unter „Aktiv“ und
+  tragen einen grünen Punkt (in den letzten 15 Minuten aktiv und noch
+  nicht beendet).
+- **Explorer:** Ordner zeigen ihre Größe. Unter der Liste steht, wie viel
+  der Austausch-Ordner (z. B. `/mnt/austausch`) insgesamt belegt, dazu
+  der freie Platz des Datenträgers mit Füllstandsbalken. Die Größen
+  werden nach dem Laden der Seite im Hintergrund berechnet (`du` auf dem
+  Agent-Host) und lassen sich mit ⟳ neu berechnen.
+
+### Changed
+- **Einheitliche Seitenköpfe:** Startseite, Wiki, News, Briefing, Tasks,
+  Activity und Settings nutzen dieselbe Überschrift (Größe, Farbe,
+  Akzent `{ … }`, Untertitel in Monospace). Explorer und Chat bleiben
+  ohne Überschrift.
+
+### Fixed
+- **Chat / Sessions:** Telegram-Sessions fehlten in der normalen Liste,
+  sobald Hermes nach `/new`, `/reset` oder dem automatischen Tages- bzw.
+  Leerlauf-Reset eine Folge-Session angelegt hatte. Das Portal hielt sie
+  für Subagents. Jetzt gilt dieselbe Regel wie in Hermes selbst: nur
+  echte Subagent- und Delegations-Läufe werden ausgeblendet.
+- **Chat / `/model`:** Provider, die in Hermes eingerichtet sind, aber
+  in der Liste fehlten (z. B. OpenRouter als Standard-Provider in
+  `config.yaml`, mit API-Key in `.env` oder als Fallback/Delegation),
+  erscheinen jetzt mit ihren bekannten Modellen in der Auswahl.
+- **Briefing:** Bei ausgeklapptem Seitenmenü rutschte der Inhalt unter
+  die Sidebar bzw. über den Rand. Vom Agenten erzeugte Seiten werden
+  jetzt komplett neben das Menü eingerückt, Raster und Bilder dürfen
+  schrumpfen.
+
+---
+
 ## [1.4.3] — 2026-12-16
 
 🧠 **Modellauswahl im Chat funktioniert auch mit älteren Hermes-Versionen.**

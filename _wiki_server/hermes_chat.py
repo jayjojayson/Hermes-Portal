@@ -38,10 +38,16 @@ from hermes_client import get_client
 # ---------------------------------------------------------------------------
 
 _READER_SCRIPT = r'''
-import json, os, sqlite3, sys
+import json, os, sqlite3, sys, time
 
 HIDDEN_SOURCES = {"cron", "webhook", "push", "kanban", "tool", "oneshot",
                   "subagent", "delegate", "delegation"}
+# Messenger-Gateways: Kind-Sessions entstehen dort durch /new, /reset oder den
+# automatischen Tages-/Leerlauf-Reset und sind echte Unterhaltungen.
+GATEWAY_SOURCES = {"telegram", "discord", "whatsapp", "signal", "slack", "matrix",
+                   "mattermost", "email", "sms", "homeassistant", "dingtalk", "feishu",
+                   "wecom", "weixin", "qq", "line", "teams", "bluebubbles", "imessage"}
+LIVE_SECONDS = 15 * 60
 
 
 def compressed(reason):
@@ -66,9 +72,13 @@ def session_rows(con, where="", params=(), limit=1000):
     sc = cols(con, "sessions")
     join = ""
     pend = "NULL"
-    if "parent_session_id" in sc and "end_reason" in sc:
+    psrc = "NULL"
+    if "parent_session_id" in sc:
         join = "LEFT JOIN sessions p ON p.id = s.parent_session_id"
-        pend = "p.end_reason"
+        if "end_reason" in sc:
+            pend = "p.end_reason"
+        if "source" in sc:
+            psrc = "p.source"
     sql = """
         SELECT s.id AS id,
                %(source)s AS source, %(title)s AS title,
@@ -76,7 +86,8 @@ def session_rows(con, where="", params=(), limit=1000):
                %(reason)s AS end_reason, %(mc)s AS message_count,
                %(model)s AS model, %(parent)s AS parent_id,
                %(archived)s AS archived, %(pinned)s AS pinned, %(cwd)s AS cwd,
-               %(pend)s AS parent_end_reason,
+               %(pend)s AS parent_end_reason, %(psrc)s AS parent_source,
+               %(mcfg)s AS model_config, %(csrc)s AS created_source,
                %(tin)s AS input_tokens, %(tout)s AS output_tokens,
                %(tcr)s AS cache_read_tokens, %(tcw)s AS cache_write_tokens,
                %(trs)s AS reasoning_tokens, %(calls)s AS api_call_count,
@@ -97,13 +108,45 @@ def session_rows(con, where="", params=(), limit=1000):
         "model": col("model", sc), "parent": col("parent_session_id", sc),
         "archived": col("archived", sc), "pinned": col("pinned", sc),
         "cwd": col("cwd", sc), "pend": pend, "join": join, "where": where,
+        "psrc": psrc, "mcfg": col("model_config", sc), "csrc": col("created_source", sc),
         "tin": col("input_tokens", sc), "tout": col("output_tokens", sc),
         "tcr": col("cache_read_tokens", sc), "tcw": col("cache_write_tokens", sc),
         "trs": col("reasoning_tokens", sc), "calls": col("api_call_count", sc),
         "cost": col("estimated_cost_usd", sc),
         "limit": int(limit),
     }
-    return [dict(r) for r in con.execute(sql, params)]
+    rows = [dict(r) for r in con.execute(sql, params)]
+    now = time.time()
+    for r in rows:
+        mc = r.pop("model_config", None)
+        try:
+            mc = json.loads(mc) if isinstance(mc, str) and mc.strip().startswith("{") else {}
+        except Exception:
+            mc = {}
+        r["_mc"] = mc if isinstance(mc, dict) else {}
+        try:
+            last = float(r.get("last_active") or r.get("started_at") or 0)
+        except (TypeError, ValueError):
+            last = 0
+        r["live"] = bool(not r.get("ended_at") and last and now - last < LIVE_SECONDS)
+        r["channel"] = channel(r)
+    return rows
+
+
+def channel(row):
+    src = (row.get("source") or "").lower()
+    if src in GATEWAY_SOURCES:
+        return src
+    if src in HIDDEN_SOURCES:
+        return "auto"
+    return "direct"
+
+
+def is_delegate(row):
+    mc = row.get("_mc") or {}
+    if mc.get("_reset_from") or mc.get("_branched_from") or mc.get("_chat_adopted"):
+        return False
+    return bool(mc.get("_delegate_from")) or (row.get("created_source") or "").lower() == "subagent"
 
 
 def visible(row):
@@ -114,8 +157,18 @@ def visible(row):
         return False
     if compressed(row.get("end_reason")):
         return False  # lebt in der Folge-Session weiter
-    if row.get("parent_id") and not compressed(row.get("parent_end_reason")):
+    if is_delegate(row):
         return False  # Subagent / Delegation
+    if row.get("parent_id"):
+        mc = row.get("_mc") or {}
+        # Wie Hermes selbst: Folge-Sessions nach Komprimierung, /new, /reset,
+        # Leerlauf-/Tages-Reset oder /branch bleiben sichtbar – nur Kinder einer
+        # noch laufenden Session ohne solchen Marker gelten als Subagent.
+        reset_child = bool(mc.get("_reset_from") or mc.get("_branched_from")
+                           or row.get("parent_end_reason"))
+        gateway_child = src in GATEWAY_SOURCES and src == (row.get("parent_source") or "").lower()
+        if not (reset_child or gateway_child):
+            return False
     if not row.get("last_active") and not row.get("message_count"):
         return False  # leere Session
     return True
@@ -124,6 +177,8 @@ def visible(row):
 def act_list(con, limit, show_all):
     rows = session_rows(con, limit=max(limit * 5, 200))
     out = [r for r in rows if show_all or visible(r)]
+    for r in rows:
+        r.pop("_mc", None)
     return {"sessions": out[:limit], "total": len(out)}
 
 
@@ -197,6 +252,8 @@ def act_messages(con, sid, limit):
             "reasoning": reasoning[:6000] if isinstance(reasoning, str) else "",
         })
     meta = session_rows(con, where="WHERE s.id = ?", params=(sid,), limit=1)
+    for r in meta:
+        r.pop("_mc", None)
     return {"session": meta[0] if meta else None, "messages": out,
             "truncated": truncated, "lineage": chain}
 
@@ -427,6 +484,182 @@ def from_config(cfg, m):
     return res
 
 
+# Bekannte API-Key-Variablen je Provider (Rückfall, falls hermes_cli.auth fehlt)
+KEY_ENV = {"openrouter": ["OPENROUTER_API_KEY"], "anthropic": ["ANTHROPIC_API_KEY"],
+           "deepseek": ["DEEPSEEK_API_KEY"], "xai": ["XAI_API_KEY"], "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+           "zai": ["GLM_API_KEY", "ZAI_API_KEY", "Z_AI_API_KEY"], "kimi-coding": ["KIMI_API_KEY"],
+           "minimax": ["MINIMAX_API_KEY"], "nous": ["NOUS_API_KEY"], "huggingface": ["HF_TOKEN"],
+           "ai-gateway": ["AI_GATEWAY_API_KEY"], "groq": ["GROQ_API_KEY"], "mistral": ["MISTRAL_API_KEY"]}
+LLM_SECTIONS = ("model", "fallback_model", "fallback_providers", "delegation", "auxiliary",
+                "smart_model_routing", "model_aliases", "compression", "moa", "routing", "subagents")
+SKIP_PROVIDERS = ("", "auto", "custom", "local", "main", "none", "default")
+LABELS = {"openrouter": "OpenRouter", "anthropic": "Anthropic", "deepseek": "DeepSeek", "xai": "xAI",
+          "gemini": "Google Gemini", "zai": "Z.AI / GLM", "nous": "Nous Portal", "lmstudio": "LM Studio"}
+
+
+def read_env_file():
+    vals = {}
+    try:
+        with open(os.path.join(home, ".env"), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.replace("export ", "").strip()
+                v = v.strip().strip('"').strip("'")
+                if v:
+                    vals[k] = v
+    except Exception:
+        pass
+    return vals
+
+
+def config_refs(cfg):
+    # Alle Stellen in config.yaml, die einen Provider nennen (Fallback, Delegation,
+    # Hilfsaufgaben, providers:-Block …) – mit den dort genannten Modellen.
+    refs = {}
+
+    def add(prov, model=None):
+        prov = str(prov or "").strip().lower()
+        if prov in SKIP_PROVIDERS or prov.startswith("custom:") or len(prov) > 60:
+            return
+        lst = refs.setdefault(prov, [])
+        if model and isinstance(model, str) and model.strip() and model.strip() not in lst:
+            lst.append(model.strip())
+
+    def walk(node, depth=0):
+        if depth > 8:
+            return
+        if isinstance(node, dict):
+            prov = node.get("provider")
+            if isinstance(prov, str):
+                add(prov, node.get("model") or node.get("default"))
+            for v in node.values():
+                walk(v, depth + 1)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, depth + 1)
+    # Nur Abschnitte, die Sprachmodelle betreffen (nicht TTS/STT/Bilder …)
+    for key in LLM_SECTIONS:
+        if key in cfg:
+            walk({key: cfg[key]} if key != "model" else cfg[key])
+    provs = cfg.get("providers")
+    if isinstance(provs, dict):
+        for slug, pc in provs.items():
+            if isinstance(pc, dict) and pc.get("enabled") is False:
+                continue
+            add(slug)
+    return refs
+
+
+def keyed_providers(cfg):
+    # Provider mit API-Key in .env/Umgebung oder Eintrag in auth.json
+    env = read_env_file()
+    have = lambda k: bool(env.get(k) or os.environ.get(k))
+    found = set()
+    table = dict(KEY_ENV)
+    try:
+        from hermes_cli.auth import PROVIDER_REGISTRY
+        for pid in list(dict.keys(PROVIDER_REGISTRY)):
+            pc = PROVIDER_REGISTRY.get(pid)
+            evs = list(getattr(pc, "api_key_env_vars", None) or [])
+            if evs and getattr(pc, "auth_type", "api_key") == "api_key":
+                table[str(pid)] = evs
+    except Exception:
+        pass
+    for pid, evs in table.items():
+        if any(have(k) for k in evs):
+            found.add(pid)
+    try:
+        with open(os.path.join(home, "auth.json"), encoding="utf-8") as f:
+            auth = json.load(f) or {}
+        for sect in ("providers", "credential_pool"):
+            val = auth.get(sect)
+            if isinstance(val, dict):
+                for pid, entry in val.items():
+                    if entry:
+                        found.add(str(pid).strip().lower())
+    except Exception:
+        pass
+    return found
+
+
+def models_for(pid):
+    try:
+        import hermes_cli.models as hm
+    except Exception:
+        hm = None
+    if hm is not None:
+        for fname in ("provider_model_ids", "curated_models_for_provider"):
+            fn = getattr(hm, fname, None)
+            if fn is None:
+                continue
+            try:
+                res = fn(pid)
+                res = [str(x[0] if isinstance(x, (list, tuple)) else x) for x in (res or [])]
+                if res:
+                    return res
+            except Exception:
+                pass
+        if pid == "openrouter" and getattr(hm, "OPENROUTER_MODELS", None):
+            return [str(x[0] if isinstance(x, (list, tuple)) else x) for x in hm.OPENROUTER_MODELS]
+        pm = getattr(hm, "_PROVIDER_MODELS", None)
+        try:
+            if pm and pm.get(pid):
+                return [str(x) for x in pm.get(pid)]
+        except Exception:
+            pass
+    if pid == "openrouter":
+        # Letzter Versuch: öffentliche Modellliste von OpenRouter
+        try:
+            import urllib.request
+            with urllib.request.urlopen("https://openrouter.ai/api/v1/models", timeout=8) as r:
+                data = json.loads(r.read().decode("utf-8")).get("data") or []
+            return [str(d.get("id")) for d in data if d.get("id")]
+        except Exception:
+            pass
+    return []
+
+
+def add_configured(provs, cfg, m, notes):
+    # Provider ergänzen, die in Hermes eingerichtet sind, aber in der Picker-Liste
+    # fehlen (z. B. OpenRouter als Fallback oder mit Key, aber leerem Katalog).
+    known = set(str(p.get("slug") or "").lower() for p in provs)
+    refs = config_refs(cfg)
+    wanted = list(refs.keys())
+    for pid in sorted(keyed_providers(cfg)):
+        if pid not in wanted:
+            wanted.append(pid)
+    for p in provs:
+        # Platzhalter aus config.yaml (nur das aktuelle Modell) um die bekannten
+        # Modelle des Providers ergänzen, z. B. „openrouter (config.yaml)“.
+        pid = str(p.get("slug") or "").lower()
+        if len(p.get("models") or []) <= 1 and pid not in SKIP_PROVIDERS and not pid.startswith("custom"):
+            more = models_for(pid)
+            if more:
+                p["models"] = list(dict.fromkeys(list(p.get("models") or []) + more))[:80]
+                p["total_models"] = max(len(p["models"]), len(more))
+                p["name"] = LABELS.get(pid, p.get("name") or pid)
+    for pid in wanted:
+        if pid in known or pid in SKIP_PROVIDERS:
+            continue
+        models = list(dict.fromkeys(refs.get(pid, []) + models_for(pid)))
+        # Auch ohne bekannte Modelle aufnehmen: dann steht der Provider zumindest
+        # in der Auswahl für eigene Modellnamen.
+        provs.append({"slug": pid, "name": LABELS.get(pid, pid), "models": models[:80],
+                      "total_models": len(models), "is_current": pid == (m.get("provider") or ""),
+                      "added": True})
+        known.add(pid)
+        notes.append("%s aus der Hermes-Konfiguration ergänzt" % LABELS.get(pid, pid))
+    # Modelle aus der config auch bei bereits gelisteten Providern sichtbar machen
+    for p in provs:
+        for mod in refs.get(str(p.get("slug") or "").lower(), []):
+            if mod not in p["models"]:
+                p["models"].append(mod)
+    return provs
+
+
 def act_list(refresh):
     cfg, m = load_cfg()
     notes = []
@@ -495,6 +728,10 @@ def act_list(refresh):
                 same[0]["models"].insert(0, cur)   # aktuelles Modell oben einreihen
             else:
                 provs.insert(0, extra[0])
+    try:
+        provs = add_configured(provs, cfg, m, notes)
+    except Exception as ex:
+        notes.append("Konfigurierte Provider: %s" % ex)
     out({"providers": provs, "source": source, "notes": notes[:5],
          "current": {"model": m.get("default", ""), "provider": m.get("provider", "")}})
 

@@ -81,7 +81,7 @@
                 </td>
                 <td class="col-mtime">{{ e.mtime }}</td>
                 <td class="col-type">{{ e.type_label }}</td>
-                <td class="col-size" style="text-align:right;">{{ e.size_human }}</td>
+                <td class="col-size" style="text-align:right;"{% if e.is_dir %} data-dir-size="{{ e.name }}"{% endif %}>{% if e.is_dir %}<span class="dir-size-pending" title="Größe wird berechnet …">…</span>{% else %}{{ e.size_human }}{% endif %}</td>
                 <td class="row-actions">
                     {% if not e.is_dir %}
                     <a href="{{ url_for('explorer_browse', subpath=(current_path + '/' + e.name).lstrip('/')) }}" download title="Herunterladen">⬇️</a>
@@ -108,8 +108,17 @@
 </div>
 
 <div class="explorer-status">
-    <span>{{ entries|length }} Element{{ '' if entries|length == 1 else 'e' }}</span>
+    <span>{{ entries|length }} Element{{ '' if entries|length == 1 else 'e' }}<span id="explorer-folder-total"></span></span>
     <span title="{{ absolute_path }}">{{ absolute_path }}</span>
+</div>
+
+<div class="explorer-usage" id="explorer-usage" hidden>
+    <div class="explorer-usage-text">
+        <span>💾 <strong id="explorer-root-path">{{ exchange_path }}</strong> belegt <strong id="explorer-root-total">…</strong></span>
+        <span id="explorer-disk-text"></span>
+        <button type="button" class="tb-btn explorer-usage-refresh" onclick="loadExplorerSizes(true)" title="Größen neu berechnen">⟳</button>
+    </div>
+    <div class="explorer-usage-bar" id="explorer-usage-bar" hidden><div id="explorer-usage-fill"></div></div>
 </div>
 
 <div id="drop-overlay" class="drop-overlay">📤 Loslassen, um Dateien oder Ordner hierher hochzuladen</div>
@@ -120,6 +129,18 @@
 </div>
 
 <style>
+.dir-size-pending { color: var(--text-dim); opacity: 0.6; }
+.explorer-usage {
+    margin-top: 0.75rem; padding: 0.7rem 1rem; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); font-size: 0.85rem; color: var(--text-dim);
+}
+.explorer-usage strong { color: var(--text); font-weight: 600; }
+.explorer-usage-text { display: flex; gap: 0.5rem 1.25rem; align-items: center; flex-wrap: wrap; }
+.explorer-usage-refresh { margin-left: auto; padding: 2px 10px !important; }
+.explorer-usage-bar { height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; margin-top: 0.55rem; }
+#explorer-usage-fill { height: 100%; width: 0; background: var(--accent-2, var(--accent)); transition: width 0.4s; }
+#explorer-usage-fill.warn { background: #f59e0b; }
+#explorer-usage-fill.crit { background: #ef4444; }
 .explorer-progress {
     position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
     z-index: 9000; min-width: 320px; max-width: 90vw;
@@ -142,6 +163,49 @@ function explorerMkdir() {
 }
 
 var EXPLORER_TARGET = {{ current_path|tojson }};
+
+// Ordnergrößen + Belegung des Austausch-Ordners (v1.4.4) – asynchron, damit
+// große Ordner das Öffnen der Seite nicht verzögern.
+function loadExplorerSizes(refresh) {
+    var url = '/api/explorer/sizes?path=' + encodeURIComponent(EXPLORER_TARGET) + (refresh ? '&refresh=1' : '');
+    if (refresh) {
+        document.querySelectorAll('[data-dir-size]').forEach(function (td) {
+            td.innerHTML = '<span class="dir-size-pending" title="Größe wird berechnet …">…</span>';
+        });
+        document.getElementById('explorer-root-total').textContent = '…';
+    }
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.error) throw new Error(d.error);
+        var sizes = d.sizes || {};
+        document.querySelectorAll('[data-dir-size]').forEach(function (td) {
+            var s = sizes[td.getAttribute('data-dir-size')];
+            td.textContent = s ? s.human : '–';
+            if (s) td.title = s.bytes.toLocaleString() + ' Bytes';
+        });
+        var ft = document.getElementById('explorer-folder-total');
+        if (ft) ft.textContent = d.folder_total_human ? ' · ' + d.folder_total_human + (d.partial ? ' (unvollständig)' : '') : '';
+        var box = document.getElementById('explorer-usage');
+        box.hidden = false;
+        if (d.root_path) document.getElementById('explorer-root-path').textContent = d.root_path;
+        document.getElementById('explorer-root-total').textContent = d.root_total_human || '–';
+        var disk = document.getElementById('explorer-disk-text');
+        var bar = document.getElementById('explorer-usage-bar');
+        if (d.disk_total_human) {
+            disk.textContent = 'Datenträger: ' + (d.disk_used_pct != null ? d.disk_used_pct + ' % belegt · ' : '') +
+                d.disk_free_human + ' frei von ' + d.disk_total_human;
+            if (d.disk_used_pct != null) {
+                bar.hidden = false;
+                var fill = document.getElementById('explorer-usage-fill');
+                fill.style.width = Math.min(100, d.disk_used_pct) + '%';
+                fill.className = d.disk_used_pct >= 95 ? 'crit' : (d.disk_used_pct >= 85 ? 'warn' : '');
+            }
+        }
+    }).catch(function (e) {
+        document.querySelectorAll('[data-dir-size]').forEach(function (td) { td.textContent = ''; });
+        console.warn('Explorer-Größen:', e);
+    });
+}
+document.addEventListener('DOMContentLoaded', function () { loadExplorerSizes(false); });
 
 function explorerShowProgress(label, pct) {
     var box = document.getElementById('explorer-progress');
