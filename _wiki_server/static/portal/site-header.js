@@ -298,6 +298,16 @@
         placeholder.className = 'site-header';
         placeholder.innerHTML = html;
 
+        // Handy: Navigation ist eine waagerecht scrollbare Zeile → aktiven
+        // Eintrag in die Mitte holen (v1.4.6)
+        try {
+            var navEl = placeholder.querySelector('.nav');
+            var act = navEl && navEl.querySelector('a.active');
+            if (navEl && act && navEl.scrollWidth > navEl.clientWidth) {
+                navEl.scrollLeft = act.offsetLeft - (navEl.clientWidth - act.offsetWidth) / 2;
+            }
+        } catch (e) {}
+
         // ---- Sidebar (always injected; CSS hides it below 1280px)
         var sb = document.getElementById('site-sidebar');
         if (!sb) {

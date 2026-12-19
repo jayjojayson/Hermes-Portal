@@ -16,6 +16,33 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.6] — 2026-12-19
+
+📱 **Chat on phones: the input box is fully visible.**
+
+### Fixed
+- **Chat / phone:** part of the input box was cut off at the bottom, so
+  model, microphone and attachments could not be reached. The chat
+  measured the page header only once on load, but on phones the header
+  wraps into several lines afterwards. The chat now refits on every size
+  change (including the on-screen keyboard, rotation and the Android
+  navigation bar).
+- **Chat:** with little height the welcome screen scrolls instead of
+  pushing the input out of view.
+- The open arrow of the panel sidebar no longer appears on screens that
+  do not have the sidebar (below 1280 px).
+
+### Changed
+- **Phone layout:** compact page header with logo and theme toggle in one
+  line and the navigation below as a swipeable row (active entry
+  centred).
+- **Chat / phone:** session list and file panel start collapsed and
+  overlay the chat when opened. Picking a session closes the list. Input,
+  tools and placeholder are more compact, and the folder button is
+  hidden on narrow screens.
+
+---
+
 ## [1.4.5] — 2026-12-19
 
 💬 **Chat replies are no longer lost.**

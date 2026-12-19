@@ -291,10 +291,14 @@ body.chat-splitter-dragging * { user-select: none !important; }
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    justify-content: safe center;
     text-align: center;
     max-width: 500px;
     margin: 0 auto;
     padding: 40px 20px;
+    /* v1.4.6: bei wenig Höhe scrollt die Begrüßung, die Eingabe bleibt sichtbar */
+    min-height: 0;
+    overflow-y: auto;
 }
 .chat-empty-icon { font-size: 3.5rem; margin-bottom: 16px; }
 .chat-empty h2 { font-size: 1.5rem; margin-bottom: 8px; }
@@ -697,6 +701,34 @@ body[data-page="chat"] .footer {
 .chat-list-meta .badge.ch-telegram { color: #38bdf8; border-color: rgba(56,189,248,0.45); }
 
 .chat-area-header { gap: 8px; }
+/* v1.4.6: Handy – Eingabe samt Modell, Mikro und Anhang immer sichtbar */
+.chat-input-section { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 768px) {
+    .chat-container { min-height: 0; }
+    .chat-area-header { padding: 8px 12px; }
+    .chat-area-header .chat-session-meta { display: none; }
+    .chat-input-section { padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    .chat-input-box { padding: 8px 10px; gap: 6px; border-radius: 14px; }
+    .chat-textarea { min-height: 38px; max-height: 30vh; font-size: 16px; }
+    .chat-tools { flex-wrap: wrap; gap: 6px; }
+    .chat-tools-left, .chat-tools-right { gap: 6px; }
+    .chat-tools-right { margin-left: auto; min-width: 0; }
+    #exchange-btn, .shared-folder-status { display: none !important; }
+    .tool-btn { width: 32px; height: 32px; }
+    .send-btn { width: 36px; height: 36px; }
+    .model-chip { max-width: 42vw; }
+    .model-chip-name { min-width: 0; }
+    /* Seitenleisten legen sich über den Chat, statt ihn zusammenzudrücken */
+    .chat-sidebar:not(.collapsed), .chat-files-col:not(.collapsed) {
+        position: absolute; top: 0; bottom: 0; z-index: 60;
+        width: min(86vw, 330px); box-shadow: 0 10px 40px rgba(0,0,0,0.45);
+    }
+    .chat-sidebar:not(.collapsed) { left: 0; }
+    /* Begrüßung scrollt innerhalb des Chats, statt die Eingabe nach unten zu drücken */
+    .chat-empty { justify-content: flex-start; padding: 20px 14px; }
+    .chat-empty-icon { font-size: 2.6rem; margin-bottom: 8px; }
+    .chat-files-col:not(.collapsed) { right: 0; }
+}
 .chat-area-header h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-session-meta { font-size: 0.72rem; color: var(--text-dim); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; max-width: 45%; direction: rtl; text-align: left; }
@@ -1110,18 +1142,51 @@ var state = {
 var pendingFiles = [];
 
 // Chat füllt genau den sichtbaren Bereich unter dem Seitenkopf aus
+function isMobileView() {
+    return window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+}
+
 function fitChatHeight() {
     var c = document.querySelector('.chat-container');
     if (!c) return;
+    // Sichtbare Höhe: visualViewport berücksichtigt auf dem Handy Adressleiste,
+    // Navigationsleiste und Bildschirmtastatur (v1.4.6).
+    var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
     var top = c.getBoundingClientRect().top + window.scrollY;
-    c.style.height = Math.max(420, window.innerHeight - top) + 'px';
+    c.style.height = Math.max(isMobileView() ? 260 : 420, Math.floor(vh - top)) + 'px';
     updateScrollFab();
 }
 window.addEventListener('resize', fitChatHeight, { passive: true });
+window.addEventListener('orientationchange', function () { setTimeout(fitChatHeight, 250); });
+window.addEventListener('load', fitChatHeight);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitChatHeight, { passive: true });
+// Der Seitenkopf wird erst von site-header.js aufgebaut und bricht je nach
+// Breite unterschiedlich um → bei jeder Größenänderung neu einpassen. Vorher
+// wurde nur einmal gemessen, auf dem Handy war der Kopf dann höher als
+// angenommen und das Eingabefeld rutschte unten aus dem Bild.
+if (window.ResizeObserver) {
+    var _hdrObserver = new ResizeObserver(function () { fitChatHeight(); });
+    var _observeHeader = function () {
+        var h = document.querySelector('.site-header');
+        if (h) _hdrObserver.observe(h); else setTimeout(_observeHeader, 200);
+    };
+    _observeHeader();
+}
 
 document.addEventListener('DOMContentLoaded', function () {
     fitChatHeight();
     setTimeout(fitChatHeight, 300);
+    setTimeout(fitChatHeight, 1200);
+    if (isMobileView()) {
+        // Handy: Seitenleisten starten eingeklappt, der Chat bekommt die volle Breite
+        var sbm = document.getElementById('chat-sidebar');
+        if (!sbm.classList.contains('collapsed')) toggleSessionSidebar();
+        var fcm = document.getElementById('chat-files-col');
+        if (!fcm.classList.contains('collapsed')) toggleFilesCol();
+        // Kürzerer Platzhalter, damit das Feld auf dem Handy einzeilig bleibt
+        var ta0 = document.getElementById('chat-textarea');
+        ta0.placeholder = ta0.placeholder.split('  (')[0];
+    }
     setGreeting();
     setupDragDrop();
     loadSharedFolder();
@@ -1303,6 +1368,10 @@ function renderSessionList() {
             if (act === 'rename') { ev.stopPropagation(); renameSession(sid); return; }
             if (act === 'delete') { ev.stopPropagation(); deleteSession(sid); return; }
             selectSession(sid);
+            // Handy: nach der Auswahl die Liste schließen, damit der Chat sichtbar ist
+            if (isMobileView() && !document.getElementById('chat-sidebar').classList.contains('collapsed')) {
+                toggleSessionSidebar();
+            }
         });
     });
 }

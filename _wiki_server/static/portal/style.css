@@ -1562,6 +1562,26 @@ html.hp-blog main [class*="row"] > * { min-width: 0; overflow-wrap: anywhere; }
    Padding am Container. Greift unter 768px (Tablet-Portrait und kleiner).
 */
 @media (max-width: 768px) {
+    /* Kompakter Kopf auf dem Handy (v1.4.6): Logo + Theme in einer Zeile,
+       darunter die Navigation als waagerecht wischbare Zeile – statt vier
+       umbrechender Zeilen, die z. B. dem Chat den Platz wegnehmen. */
+    .site-header { padding: 8px 10px 6px; gap: 6px 8px; }
+    .site-header .header-logo { padding-left: 2px; order: 1; }
+    .site-header .header-right { order: 2; margin-left: auto; flex-wrap: nowrap; }
+    .site-header .theme-toggle { width: 32px; height: 32px; }
+    .site-header .nav {
+        order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none;
+        margin: 0 -10px; padding: 0 10px 2px;
+    }
+    .site-header .nav::-webkit-scrollbar { display: none; }
+    .site-header .nav a { flex-shrink: 0; white-space: nowrap; padding: 6px 11px; }
+}
+/* Die Panel-Sidebar gibt es erst ab 1280px – darunter auch keinen Aufklapp-Pfeil */
+@media (max-width: 1279px) {
+    .sidebar-float-open-btn, body.collapsed .sidebar-float-open-btn { display: none !important; }
+}
+@media (max-width: 768px) {
     .container,
     main {
         padding-left:  5px !important;

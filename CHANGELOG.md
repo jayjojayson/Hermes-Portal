@@ -16,6 +16,33 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.6] — 2026-12-19
+
+📱 **Chat auf dem Handy: Eingabefeld komplett sichtbar.**
+
+### Fixed
+- **Chat / Handy:** Unten wurde ein Teil des Eingabefelds abgeschnitten,
+  sodass Modell, Mikrofon und Anhang nicht erreichbar waren. Der Chat
+  maß die Höhe des Seitenkopfs nur einmal beim Laden. Auf dem Handy bricht
+  der Kopf aber erst danach in mehrere Zeilen um. Jetzt passt sich der
+  Chat bei jeder Größenänderung neu ein (auch bei Bildschirmtastatur,
+  Drehen und Android-Navigationsleiste).
+- **Chat:** Bei wenig Höhe scrollt die Begrüßung, statt die Eingabe aus
+  dem Bild zu schieben.
+- Der Aufklapp-Pfeil der Panel-Sidebar erscheint nicht mehr auf
+  Bildschirmen, auf denen es die Sidebar gar nicht gibt (unter 1280 px).
+
+### Changed
+- **Handy-Ansicht:** Kompakter Seitenkopf mit Logo und Theme-Schalter in
+  einer Zeile, darunter die Navigation als wischbare Zeile (der aktive
+  Eintrag steht in der Mitte).
+- **Chat / Handy:** Session-Liste und Dateibereich starten eingeklappt
+  und legen sich beim Aufklappen über den Chat. Nach Auswahl einer Session
+  schließt sich die Liste. Eingabe, Werkzeuge und Platzhalter sind
+  kompakter, der Ordner-Knopf entfällt auf schmalen Bildschirmen.
+
+---
+
 ## [1.4.5] — 2026-12-19
 
 💬 **Chat-Antworten gehen nicht mehr verloren.**

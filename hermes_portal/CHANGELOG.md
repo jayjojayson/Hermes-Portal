@@ -3,6 +3,13 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.6
+
+- **📱 Chat auf dem Handy:** Das Eingabefeld ist wieder komplett zu
+  sehen, mit Modell, Mikrofon und Anhang. Dazu ein kompakter
+  Seitenkopf mit wischbarer Navigation, und die Seitenleisten legen sich
+  über den Chat.
+
 ## 1.4.5
 
 - **💬 Chat-Antworten gehen nicht mehr verloren:** „Job nicht mehr
