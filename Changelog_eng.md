@@ -16,6 +16,27 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.5] — 2026-12-19
+
+💬 **Chat replies are no longer lost.**
+
+### Fixed
+- **Chat:** "Job nicht mehr bekannt (Portal neu gestartet?)" appeared
+  again and again, and the reply only showed up after asking again.
+  Cause: the Docker image and the Home Assistant add-on started the
+  portal with two gunicorn processes, and the status request often hit
+  the process that did not know the running Hermes call. The portal now
+  runs one process with 8 threads. In addition, every chat job writes a
+  small status file to `data/chat_jobs/`, so status, stop and "already
+  running" also work with several processes.
+- **Chat:** if the status is lost anyway (e.g. portal restart), the chat
+  keeps following the session in the Hermes database and shows the reply
+  as soon as it is there, instead of giving up.
+- **Chat:** sending in a session that is still answering now attaches to
+  that running reply instead of only showing a warning.
+
+---
+
 ## [1.4.4] — 2026-12-19
 
 💬 **Telegram sessions always visible, OpenRouter in the model picker,

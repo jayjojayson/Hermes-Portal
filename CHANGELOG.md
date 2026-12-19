@@ -16,6 +16,28 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.5] — 2026-12-19
+
+💬 **Chat-Antworten gehen nicht mehr verloren.**
+
+### Fixed
+- **Chat:** Immer wieder erschien „Job nicht mehr bekannt (Portal neu
+  gestartet?)“ und die Antwort kam erst nach erneutem Nachfragen. Ursache:
+  Docker-Image und Home-Assistant-Add-on starten das Portal mit zwei
+  gunicorn-Prozessen. Die Statusabfrage landete oft im anderen Prozess,
+  der den laufenden Hermes-Aufruf nicht kannte. Das Portal läuft jetzt
+  mit einem Prozess und 8 Threads. Zusätzlich legt jeder Chat-Auftrag
+  einen kleinen Status in `data/chat_jobs/` ab, sodass Status, Stopp und
+  „läuft bereits“ auch bei mehreren Prozessen stimmen.
+- **Chat:** Geht der Status trotzdem verloren (z. B. Portal-Neustart),
+  verfolgt der Chat die Session direkt in der Hermes-Datenbank weiter und
+  zeigt die Antwort, sobald sie dort steht, statt abzubrechen.
+- **Chat:** Wird in einer Session gesendet, in der noch eine Antwort
+  läuft, hängt sich der Chat an diese Antwort an, statt nur eine Warnung
+  zu zeigen.
+
+---
+
 ## [1.4.4] — 2026-12-19
 
 💬 **Telegram-Sessions immer sichtbar, OpenRouter in der Modellauswahl,

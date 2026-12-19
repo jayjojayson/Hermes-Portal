@@ -23,5 +23,5 @@ export HP_EXCHANGE_PATH="$(bashio::config 'exchange_path')"
 bashio::log.info "Starte Hermes Portal auf :8090 (mode=${HP_CONNECTION_MODE}, host=${HP_AGENT_HOST:-?})"
 
 cd /app
-exec python3 -m gunicorn --bind 0.0.0.0:8090 --workers 2 --threads 4 \
+exec python3 -m gunicorn --bind 0.0.0.0:8090 --workers 1 --threads 8 \
     --timeout 180 --access-logfile - wiki_app:app

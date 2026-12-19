@@ -1876,6 +1876,12 @@ function startJob(message) {
         .then(function (job) { attachJob(job); })
         .catch(function (e) {
             state.pendingText = null;
+            if (e.status === 409 && e.body && e.body.running_job) {
+                // Es läuft noch eine Antwort → an diese anhängen statt abzubrechen
+                addLocalNote('ℹ️ In dieser Session läuft noch eine Antwort – ich warte darauf. Deine neue Nachricht bitte danach erneut senden.');
+                attachJob(e.body.running_job);
+                return;
+            }
             _setSendButtonState('idle');
             addLocalNote('⚠️ ' + e.message);
         });
@@ -1884,6 +1890,7 @@ function startJob(message) {
 function attachJob(job) {
     state.job = job;
     _pollCount = 0;
+    _pollMisses = 0;
     _setSendButtonState('sending');
     updateTyping();
     clearTimeout(_pollTimer);
@@ -1939,9 +1946,63 @@ function pollJob() {
         }
         finishJob(j);
     }).catch(function (e) {
-        if (e.status === 404) { finishJob({ status: 'error', error: 'Job nicht mehr bekannt (Portal neu gestartet?)' }); return; }
+        if (e.status === 404) {
+            // Status (noch) nicht abrufbar – kurz erneut versuchen, dann den
+            // Verlauf direkt aus Hermes laden statt die Antwort zu verwerfen.
+            _pollMisses = (_pollMisses || 0) + 1;
+            if (_pollMisses <= 3) { _pollTimer = setTimeout(pollJob, 2000); return; }
+            recoverLostJob(job);
+            return;
+        }
         _pollTimer = setTimeout(pollJob, 3000);
     });
+}
+
+var _pollMisses = 0;
+
+// Job-Status verloren (z. B. Portal-Neustart): Verlauf weiter aus der
+// Hermes-Datenbank verfolgen, bis die Antwort dort steht.
+function recoverLostJob(job) {
+    var sid = state.sessionId || (job && job.session_id);
+    if (!sid) {
+        finishJob({ status: 'error', error: '⚠️ Der Antwort-Status ist nicht mehr verfügbar (Portal neu gestartet?). Die Antwort erscheint in der Session-Liste, sobald Hermes fertig ist.' });
+        loadSessions(true);
+        return;
+    }
+    var tries = 0;
+    var head = ((job && job.message) || '').trim().slice(0, 60);
+    // Fertig, wenn nach unserer Nachricht eine Antwort von Hermes steht
+    var k0 = function (m) {   // abschließende Antwort: Assistent, Text, keine offenen Tool-Aufrufe
+        return m && m.role === 'assistant' && (m.content || '').trim() && !(m.tool_calls || []).length;
+    };
+    var answered = function (msgs) {
+        for (var i = msgs.length - 1; i >= 0; i--) {
+            var m = msgs[i];
+            if (m.role === 'user') {
+                if (head && (m.content || '').indexOf(head.slice(0, 30)) < 0) return false;
+                var last = msgs[msgs.length - 1];
+                return k0(last);
+            }
+        }
+        return false;
+    };
+    var check = function () {
+        if (state.job !== job || state.sessionId !== sid) return;  // Nutzer hat gewechselt
+        tries++;
+        api('/api/chat/sessions/' + encodeURIComponent(sid) + '/messages').then(function (d) {
+            if (state.job !== job) return;
+            if (d.running_job) { attachJob(d.running_job); return; }
+            if (answered(d.messages || [])) {
+                finishJob({ status: 'done', session_id: sid, reply: '' });
+                return;
+            }
+            if (tries < 120) { _pollTimer = setTimeout(check, 5000); return; }
+            finishJob({ status: 'error', error: '⚠️ Keine Rückmeldung mehr von Hermes. Bitte den Verlauf mit ⟳ neu laden.' });
+        }).catch(function () {
+            if (tries < 120) _pollTimer = setTimeout(check, 5000);
+        });
+    };
+    check();
 }
 
 function finishJob(j) {

@@ -3,6 +3,13 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.5
+
+- **💬 Chat-Antworten gehen nicht mehr verloren:** „Job nicht mehr
+  bekannt (Portal neu gestartet?)“ ist behoben. Das Add-on läuft jetzt
+  mit einem Prozess, und der Chat holt Antworten notfalls direkt aus
+  der Hermes-Datenbank.
+
 ## 1.4.4
 
 - **📱 Telegram-Sessions** erscheinen wieder in der normalen Chat-Liste,

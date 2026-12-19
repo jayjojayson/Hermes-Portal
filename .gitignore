@@ -67,6 +67,7 @@ _wiki_server/data/uploads/
 _wiki_server/data/shared/
 _wiki_server/data/quick_prompts.jsonl
 _wiki_server/data/ssh/
+_wiki_server/data/chat_jobs/
 
 # Optional / personal
 _wiki_server/cert.pem

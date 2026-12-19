@@ -23,6 +23,7 @@ Aufbau:
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -942,6 +943,94 @@ class ChatJob:
 _JOBS: Dict[str, ChatJob] = {}
 _JOBS_LOCK = threading.Lock()
 
+# ---------------------------------------------------------------------------
+# Gemeinsames Job-Verzeichnis (v1.4.5)
+#
+# Läuft das Portal mit mehreren Prozessen (z. B. gunicorn --workers 2), landet
+# die Statusabfrage oft in einem anderen Prozess als dem, der Hermes gestartet
+# hat. Früher kam dann „Job nicht mehr bekannt“ und die Antwort ging verloren.
+# Jeder Job legt deshalb einen kleinen Status-Schnappschuss in DATA_DIR ab,
+# den alle Prozesse lesen können; Stopp-Wünsche laufen über eine Marker-Datei.
+# ---------------------------------------------------------------------------
+_JOB_DIR = DATA_DIR / "chat_jobs"
+_JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+def _job_file(job_id: str):
+    return _JOB_DIR / (job_id + ".json")
+
+
+def _pid_alive(pid: Any) -> bool:
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _persist(job: "ChatJob") -> None:
+    try:
+        _JOB_DIR.mkdir(parents=True, exist_ok=True)
+        data = job.to_dict()
+        data.update(pid=os.getpid(), started=job.started, finished=job.finished)
+        tmp = _JOB_DIR / (job.id + ".tmp%d" % os.getpid())
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(str(tmp), str(_job_file(job.id)))
+    except Exception:
+        pass  # nur ein Komfort-Spiegel, darf den Chat nie stören
+
+
+class _SharedJob:
+    """Job eines anderen Portal-Prozesses (aus dem Schnappschuss gelesen)."""
+
+    def __init__(self, data: Dict[str, Any]):
+        self.data = data
+        self.id = data.get("job_id", "")
+        self.status = data.get("status", "error")
+        self.session_id = data.get("session_id")
+        self.message = data.get("message", "")
+        self.started = float(data.get("started") or time.time())
+        self._last_find = 0.0
+        if self.status == "running" and not _pid_alive(data.get("pid")):
+            # Der Prozess, der Hermes gestartet hat, existiert nicht mehr
+            self.status = "error"
+            self.data["error"] = "Job nicht mehr bekannt (Portal neu gestartet?)"
+
+    def to_dict(self) -> Dict[str, Any]:
+        d = {k: v for k, v in self.data.items() if k not in ("pid", "started", "finished")}
+        d.update(status=self.status, session_id=self.session_id)
+        if self.status == "running":
+            d["elapsed"] = round(time.time() - self.started, 1)
+        return d
+
+
+def _load_shared(job_id: str) -> Optional[_SharedJob]:
+    if not _JOB_ID_RE.match(job_id or ""):
+        return None
+    try:
+        return _SharedJob(json.loads(_job_file(job_id).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
+def _shared_running() -> List[_SharedJob]:
+    out = []
+    try:
+        files = list(_JOB_DIR.glob("*.json"))
+    except OSError:
+        return out
+    with _JOBS_LOCK:
+        own = set(_JOBS.keys())
+    for f in files:
+        if f.stem in own:
+            continue
+        j = _load_shared(f.stem)
+        if j and j.status == "running":
+            out.append(j)
+    return out
+
 
 def _cleanup_jobs() -> None:
     with _JOBS_LOCK:
@@ -949,24 +1038,38 @@ def _cleanup_jobs() -> None:
                       key=lambda j: j.finished or 0)
         for j in done[:-50]:
             _JOBS.pop(j.id, None)
+    # Alte Schnappschüsse (> 1 Tag) aufräumen
+    try:
+        cutoff = time.time() - 86400
+        for f in _JOB_DIR.glob("*"):
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+    except OSError:
+        pass
 
 
-def running_job_for(session_id: str) -> Optional[ChatJob]:
+def running_job_for(session_id: str):
     with _JOBS_LOCK:
         for j in _JOBS.values():
             if j.status == "running" and j.session_id == session_id:
                 return j
+    for j in _shared_running():
+        if j.session_id == session_id:
+            return j
     return None
 
 
 def running_jobs() -> List[Dict[str, Any]]:
     with _JOBS_LOCK:
-        return [j.to_dict() for j in _JOBS.values() if j.status == "running"]
+        res = [j.to_dict() for j in _JOBS.values() if j.status == "running"]
+    return res + [j.to_dict() for j in _shared_running()]
 
 
-def get_job(job_id: str) -> Optional[ChatJob]:
+def get_job(job_id: str):
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
+    if job is None:
+        job = _load_shared(job_id)
     if job and job.status == "running" and job.session_id is None:
         # Neue Session: ID so früh wie möglich ermitteln, damit das Frontend
         # den Live-Verlauf und die Seitenleiste aktualisieren kann.
@@ -976,6 +1079,8 @@ def get_job(job_id: str) -> Optional[ChatJob]:
             sid = find_session_for_prompt(job.message)
             if sid and job.session_id is None:
                 job.session_id = sid
+                if isinstance(job, ChatJob):
+                    _persist(job)
     return job
 
 
@@ -983,6 +1088,13 @@ def stop_job(job_id: str) -> bool:
     job = get_job(job_id)
     if not job or job.status != "running":
         return False
+    if isinstance(job, _SharedJob):
+        # Läuft in einem anderen Portal-Prozess → per Marker-Datei stoppen
+        try:
+            (_JOB_DIR / (job_id + ".stop")).write_text("1", encoding="utf-8")
+            return True
+        except OSError:
+            return False
     job._stop_requested = True
     if job._handle is not None:
         try:
@@ -1122,6 +1234,7 @@ def _run_job(job: ChatJob) -> None:
                 pass
         job.finished = time.time()
         job._handle = None
+        _persist(job)
         _cleanup_jobs()
 
 
@@ -1133,5 +1246,20 @@ def start_job(message: str, session_id: Optional[str], cwd: Optional[str],
     job = ChatJob(message, session_id, cwd, settings=settings, title=title)
     with _JOBS_LOCK:
         _JOBS[job.id] = job
+    _persist(job)
     threading.Thread(target=_run_job, args=(job,), daemon=True, name=f"chat-{job.id}").start()
+    threading.Thread(target=_watch_stop_marker, args=(job,), daemon=True, name=f"chat-stop-{job.id}").start()
     return job
+
+
+def _watch_stop_marker(job: ChatJob) -> None:
+    """Stopp-Wünsche aus anderen Portal-Prozessen umsetzen (Marker-Datei)."""
+    marker = _JOB_DIR / (job.id + ".stop")
+    while job.status == "running":
+        time.sleep(1.0)
+        try:
+            if marker.exists():
+                marker.unlink()
+                stop_job(job.id)
+        except OSError:
+            pass

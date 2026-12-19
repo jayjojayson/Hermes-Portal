@@ -50,5 +50,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8090/api/refresh >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["gunicorn", "--bind", "0.0.0.0:8090", "--workers", "2", "--threads", "4", \
+CMD ["gunicorn", "--bind", "0.0.0.0:8090", "--workers", "1", "--threads", "8", \
      "--timeout", "180", "--access-logfile", "-", "wiki_app:app"]

@@ -3542,8 +3542,11 @@ def api_chat_send():
         return jsonify({"error": "Nachricht fehlt"}), 400
     if session_id and not _hchat.valid_session_id(session_id):
         return jsonify({"error": "Ungültige Session-ID"}), 400
-    if session_id and _hchat.running_job_for(session_id):
-        return jsonify({"error": "In dieser Session läuft bereits eine Antwort."}), 409
+    running = _hchat.running_job_for(session_id) if session_id else None
+    if running:
+        # Laufenden Job mitliefern, damit das Frontend sich wieder anhängen kann
+        return jsonify({"error": "In dieser Session läuft bereits eine Antwort.",
+                        "running_job": running.to_dict()}), 409
     cwd = _chat_shared_root()
     if not get_client().is_dir(cwd):
         cwd = None
