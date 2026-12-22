@@ -239,17 +239,19 @@ def act_messages(con, sid, limit):
                         args = fn.get("arguments") or ""
                         if not isinstance(args, str):
                             args = json.dumps(args, ensure_ascii=False)
-                        calls.append({"name": fn.get("name") or "?", "args": args[:2000]})
+                        calls.append({"name": fn.get("name") or "?", "args": args[:2000],
+                                      "id": c.get("id") or c.get("call_id")})
                     elif isinstance(c, dict):
                         calls.append({"name": c.get("name") or "?",
                                       "args": json.dumps(c.get("arguments") or c.get("input") or "",
-                                                         ensure_ascii=False)[:2000]})
+                                                         ensure_ascii=False)[:2000],
+                                      "id": c.get("id") or c.get("call_id")})
             except Exception:
                 calls.append({"name": "?", "args": str(raw)[:2000]})
         reasoning = r.get("reasoning") or ""
         out.append({
             "id": r["id"], "session_id": r["session_id"], "role": role,
-            "content": content, "tool_name": r.get("tool_name"),
+            "content": content, "tool_name": r.get("tool_name"), "tool_call_id": r.get("tool_call_id"),
             "tool_calls": calls, "timestamp": r.get("timestamp"),
             "reasoning": reasoning[:6000] if isinstance(reasoning, str) else "",
         })

@@ -16,6 +16,30 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.1] — 2026-12-22
+
+📈 **Dashboard: CPU and RAM history. Chat: work steps in a single line.**
+
+### Added
+- **Dashboard / CPU and RAM:** click the value to open a chart of the last hour, 6 hours or
+  24 hours, with average and peak. The Portal takes one reading per minute for this, even
+  when nobody has the dashboard open. Recording begins with the first start of this version
+  and survives restarts, except for the last 10 minutes at most. It needs Hermes on Linux;
+  `HP_SYSTEM_HISTORY=0` turns it off.
+
+### Changed
+- **Chat / tool calls:** once the answer is finished, all tool calls and reasoning sit in one
+  line above it, with count and duration. Click the line to see the steps, click a step to
+  see its input and result. Anything Hermes wrote in between stays visible. Modelled on the
+  Hermes desktop app.
+- **Dashboard / status:** the box at the top right only says "Hermes working". What it is
+  working on, and for how long, is in the tooltip. The click now always leads somewhere: to
+  the chat session, the cronjobs or the live log.
+- **README / briefing:** explains when a cronjob needs a start script in
+  `~/.hermes/scripts/` and how to write it without credentials.
+
+---
+
 ## [1.5.0] — 2026-12-22
 
 ↔️ **Chat: resizable columns, message queue, answers no longer go missing.**

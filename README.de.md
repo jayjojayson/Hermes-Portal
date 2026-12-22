@@ -38,7 +38,7 @@ Hermes Portal verbindet sich mit deinem **Hermes-Agent** (lokal in einer VM oder
 remote via SSH) und stellt seine Daten und Werkzeuge in einer Dark-Mode-Web-UI
 zur Verfügung:
 
-- **🏠 Dashboard** — Agent-Status, offene Aufgaben, News-Schlagzeilen, System-Stats (CPU/RAM/Disk)
+- **🏠 Dashboard** — Agent-Status, offene Aufgaben, News-Schlagzeilen, System-Stats (CPU/RAM/Disk; Klick auf CPU oder RAM zeigt den Verlauf bis 24 Stunden)
 - **📚 Wiki** — Markdown-Editor mit Toolbar, Tags, Volltextsuche, .md-Import/-Export
 - **📰 News** — RSS-Aggregator (konfigurierbar)
 - **☕ Briefing** — täglich generiertes Briefing (Wetter, GitHub, Krypto, …)
@@ -51,7 +51,7 @@ zur Verfügung:
   - ⏳ **Warteschlange:** Weiterschreiben, während Hermes arbeitet; die Nachricht wird danach gesendet. ↑/↓ holt frühere Nachrichten zurück, Entwürfe bleiben pro Session erhalten
   - ↔️ Session-Liste und Explorer in der Breite ziehbar (Doppelklick auf die Linie setzt zurück)
   - ⏹ Echter Stopp-Button (beendet den laufenden Hermes-Prozess, lokal und per SSH)
-  - ⚙️ Tool-Aufrufe und 💭 Gedankengang als aufklappbare Blöcke, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
+  - ⚙️ Tool-Aufrufe und 💭 Gedankengang nach der Antwort in einer aufklappbaren Zeile, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
   - 📎 Anhänge landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
   - 🎤 Spracheingabe (live im Browser, sonst schreibt Hermes mit; [braucht HTTPS oder localhost](#-mikrofon-im-chat)) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
@@ -707,6 +707,19 @@ im selben Tab in den Briefing-Einstellungen. Abschnitte ohne Wert entfallen.
 
 Danach einen Cronjob anlegen, z. B. täglich um 7 Uhr (`0 7 * * *`), der
 `python3 /mnt/austausch/wiki/scripts/daily_briefing.py` startet.
+
+Trägst du im Cronjob statt eines Prompts ein Skript ein, lässt Hermes nur Dateien aus
+`~/.hermes/scripts/` zu. Lege dort dann ein kleines Startskript ab, z. B.
+`daily_briefing.sh`:
+
+```bash
+#!/usr/bin/env bash
+exec python3 /mnt/austausch/wiki/scripts/daily_briefing.py
+```
+
+Mehr gehört nicht hinein: Die Zugangsdaten liest `daily_briefing.py` selbst aus
+`~/.hermes/.env`. Gib sie im Startskript nicht mit `echo` aus, denn die Ausgabe eines
+Cronjob-Skripts geht an Hermes und kann in Nachrichten und Protokollen landen.
 
 ## 📡 Live-Antworten im Chat
 

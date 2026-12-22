@@ -36,7 +36,7 @@ Hermes Portal connects to your **Hermes Agent** (locally in a VM or
 remotely via SSH) and exposes its data and tools through a polished
 dark-mode web UI:
 
-- **🏠 Dashboard** — Agent status, open tasks, news headlines, system stats (CPU/RAM/disk)
+- **🏠 Dashboard** — Agent status, open tasks, news headlines, system stats (CPU/RAM/disk; click CPU or RAM for up to 24 hours of history)
 - **📚 Wiki** — Markdown editor with toolbar, tags, full-text search, .md import/export
 - **📰 News** — RSS aggregator (configurable)
 - **☕ Briefing** — Daily auto-generated briefing (weather, GitHub, crypto, transit, …)
@@ -49,7 +49,7 @@ dark-mode web UI:
   - ⏳ **Queue:** keep typing while Hermes is working; the message is sent afterwards. ↑/↓ brings back earlier messages, drafts are kept per session
   - ↔️ Drag the session list and the explorer to the width you like (double-click the line to reset)
   - ⏹ Real stop button (stops the running Hermes process, local and SSH)
-  - ⚙️ Tool calls and 💭 reasoning as collapsible blocks, Markdown replies with copyable code, clickable file paths
+  - ⚙️ Tool calls and 💭 reasoning in one expandable line once the answer is done, Markdown replies with copyable code, clickable file paths
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
   - 📎 Attachments land in the exchange folder on the VM, so Hermes can read them in SSH mode too
   - 🎤 Voice input (live in the browser, otherwise transcribed by Hermes; [needs HTTPS or localhost](#-microphone-in-the-chat)) · 📁 Server-side folder picker (or SMB mount path)
@@ -282,6 +282,18 @@ briefing settings on the same tab. Sections without a value are left out.
 
 Then add a cronjob, e.g. daily at 7:00 (`0 7 * * *`), that runs
 `python3 /mnt/austausch/wiki/scripts/daily_briefing.py`.
+
+If the cronjob uses a script instead of a prompt, Hermes only accepts files from
+`~/.hermes/scripts/`. Put a small start script there, e.g. `daily_briefing.sh`:
+
+```bash
+#!/usr/bin/env bash
+exec python3 /mnt/austausch/wiki/scripts/daily_briefing.py
+```
+
+Nothing else belongs in it: `daily_briefing.py` reads the credentials from
+`~/.hermes/.env` itself. Do not `echo` them in the start script, because the output of a
+cronjob script goes to Hermes and can end up in messages and logs.
 
 ### 📡 Live answers in the chat
 

@@ -122,8 +122,6 @@
     border-top-color: transparent;
     animation: status-spin 0.9s linear infinite;
 }
-.status-pill .detail { color: var(--text-dim); max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status-pill .detail:empty { display: none; }
 a.status-pill { text-decoration: none; }
 @keyframes status-spin { to { transform: rotate(360deg); } }
 
@@ -158,6 +156,60 @@ a.status-pill { text-decoration: none; }
     color: var(--text);
 }
 .sys-row .item .val .sub { color: var(--text-dim); font-size: 0.78em; margin-left: 4px; }
+.sys-row .item .lbl, .sys-row .item .val, .sys-bar, .sys-bar .fill { display: block; }
+button.item.sys-open {
+    font: inherit; text-align: left; color: inherit; cursor: pointer;
+    background: none; border: 0; border-radius: var(--radius-input);
+    margin: -6px -8px; padding: 6px 8px;
+    transition: background 0.15s;
+}
+button.item.sys-open:hover { background: var(--surface2); }
+button.item.sys-open:hover .sys-bar { background: var(--surface3); }
+button.item.sys-open:focus-visible { outline: 2px solid var(--accent); }
+
+/* CPU-/RAM-Verlauf (v1.5.1) */
+.hist {
+    width: min(620px, calc(100vw - 24px)); box-sizing: border-box; margin: auto;
+    padding: 1.1rem 1.2rem 1rem; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card);
+    box-shadow: 0 24px 80px var(--shadow);
+}
+.hist::backdrop { background: rgba(5, 8, 14, 0.55); backdrop-filter: blur(3px); }
+.hist[open] { animation: hist-in 0.18s ease-out; }
+@keyframes hist-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .hist[open] { animation: none; } }
+.hist-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.hist-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface2); border-radius: var(--radius-pill); }
+.hist-seg button {
+    font-family: var(--mono); font-size: 0.8em; color: var(--text-dim); cursor: pointer;
+    background: none; border: 0; border-radius: var(--radius-pill); padding: 5px 13px; white-space: nowrap;
+}
+@media (max-width: 480px) { .hist { padding: 0.9rem 0.8rem; } .hist-seg button { padding: 5px 9px; } }
+.hist-seg button:hover { color: var(--text); }
+.hist-seg button[aria-pressed="true"] { background: var(--surface3); color: var(--text); }
+.hist-close { background: none; border: 0; color: var(--text-dim); font-size: 1.05rem; padding: 4px 8px; cursor: pointer; }
+.hist-close:hover { color: var(--text); }
+.hist-sum { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0.3rem 1.6rem; margin: 1rem 0 0.7rem; }
+.hist-now { font-family: var(--mono); font-size: 2.1rem; font-weight: 600; line-height: 1; }
+.hist-sum div { font-family: var(--mono); font-size: 0.95rem; }
+.hist-sum small { display: block; font-size: 0.72rem; color: var(--text-dim); margin-bottom: 3px; }
+.hist-plot { position: relative; height: 210px; transition: opacity 0.15s; }
+.hist-plot.loading { opacity: 0.5; }
+.hist-plot svg { display: block; width: 100%; height: 100%; outline: none; touch-action: pan-y; }
+.hist-plot svg:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+.hist-plot text { fill: var(--text-dim); font-family: var(--mono); font-size: 11px; }
+.hist-grid { stroke: var(--border); stroke-width: 1; }
+.hist-line { fill: none; stroke: var(--hist-color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hist-cross { stroke: var(--text-dim); stroke-width: 1; }
+.hist-dot { fill: var(--hist-color); stroke: var(--surface); stroke-width: 2; }
+.hist-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 0 1.5rem; color: var(--text-dim); font-size: 0.9em; }
+.hist-tip { position: absolute; top: 0; pointer-events: none; white-space: nowrap; padding: 6px 10px;
+    background: var(--surface3); border: 1px solid var(--border); border-radius: var(--radius-input);
+    font-size: 0.78rem; color: var(--text-dim); }
+.hist-tip b { display: block; font-family: var(--mono); font-size: 0.95rem; color: var(--text); }
+.hist [hidden] { display: none; }
+
 .sys-bar {
     height: 4px;
     background: var(--surface2);
@@ -392,7 +444,6 @@ a.status-pill { text-decoration: none; }
     <a id="hermesStatus" class="status-pill unknown" title="{{ t('dashboard.hermes_status') }}">
         <span class="dot"></span>
         <span class="txt">{{ t('dashboard.hermes_status') }} …</span>
-        <span class="detail"></span>
     </a>
 </div>
 
@@ -428,16 +479,16 @@ a.status-pill { text-decoration: none; }
             <span class="head-meta" id="sysUptime">{{ t('dashboard.uptime') }} —</span>
         </div>
         <div class="sys-row">
-            <div class="item">
-                <div class="lbl">{{ t('dashboard.cpu') }}</div>
-                <div class="val"><span id="sysCpu">–</span><span class="sub" id="sysLoad"></span></div>
-                <div class="sys-bar" id="sysCpuBar"><div class="fill"></div></div>
-            </div>
-            <div class="item">
-                <div class="lbl">{{ t('dashboard.ram') }}</div>
-                <div class="val"><span id="sysRam">–</span><span class="sub" id="sysRamGb"></span></div>
-                <div class="sys-bar" id="sysRamBar"><div class="fill"></div></div>
-            </div>
+            <button type="button" class="item sys-open" data-metric="cpu" title="{{ t('dashboard.history.open') }}">
+                <span class="lbl">{{ t('dashboard.cpu') }}</span>
+                <span class="val"><span id="sysCpu">–</span><span class="sub" id="sysLoad"></span></span>
+                <span class="sys-bar" id="sysCpuBar"><span class="fill"></span></span>
+            </button>
+            <button type="button" class="item sys-open" data-metric="ram" title="{{ t('dashboard.history.open') }}">
+                <span class="lbl">{{ t('dashboard.ram') }}</span>
+                <span class="val"><span id="sysRam">–</span><span class="sub" id="sysRamGb"></span></span>
+                <span class="sys-bar" id="sysRamBar"><span class="fill"></span></span>
+            </button>
             <div class="item">
                 <div class="lbl">Disk {{ exchange_path }}</div>
                 <div class="val"><span id="sysDisk">–</span><span class="sub" id="sysDiskGb"></span></div>
@@ -543,6 +594,32 @@ a.status-pill { text-decoration: none; }
 
 </div>
 
+<dialog class="hist" id="hist" aria-label="{{ t('dashboard.history.title') }}">
+    <div class="hist-head">
+        <div class="hist-seg" id="histMetric">
+            <button type="button" data-v="cpu">{{ t('dashboard.cpu') }}</button>
+            <button type="button" data-v="ram">{{ t('dashboard.ram') }}</button>
+        </div>
+        <div class="hist-seg" id="histRange">
+            <button type="button" data-v="60">1 h</button>
+            <button type="button" data-v="360">6 h</button>
+            <button type="button" data-v="1440">24 h</button>
+        </div>
+        <button type="button" class="hist-close" id="histClose" aria-label="{{ t('dashboard.history.close') }}">✕</button>
+    </div>
+    <div class="hist-sum">
+        <span class="hist-now" id="histNow">–</span>
+        <div><small>{{ t('dashboard.history.avg') }}</small><span id="histAvg">–</span></div>
+        <div><small>{{ t('dashboard.history.max') }}</small><span id="histMax">–</span></div>
+        <div id="histGbBox"><small>{{ t('dashboard.history.used') }}</small><span id="histGb">–</span></div>
+    </div>
+    <div class="hist-plot" id="histPlot">
+        <svg id="histSvg" tabindex="0" role="img"></svg>
+        <div class="hist-empty" id="histEmpty" hidden></div>
+        <div class="hist-tip" id="histTip" hidden><b></b><span></span></div>
+    </div>
+</dialog>
+
 <script>
 (function() {
     'use strict';
@@ -604,44 +681,41 @@ a.status-pill { text-decoration: none; }
 
     // Status-Anzeige oben rechts. Daten kommen vom Header (site-header.js),
     // der den Hermes-Status alle paar Sekunden abfragt.
-    var _work = null, _workSince = 0;
     function fmtElapsed(secs) {
         var h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = Math.floor(secs % 60);
         return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
     }
-    function renderWorkDetail() {
-        var parts = [];
-        if (_work) {
-            parts = (_work.items || []).map(function(it) {
-                if (it.kind === 'chat') return window.t('hermes.work.chat');
-                if (it.kind === 'cron') return window.t('hermes.work.cron') + (it.name ? ' „' + it.name + '“' : '');
-                return window.t('hermes.work.gateway');
-            }).filter(function(p, i, all) { return all.indexOf(p) === i; });
-            if (_workSince) parts.push(fmtElapsed((Date.now() - _workSince) / 1000));
-        }
-        $('#hermesStatus .detail').textContent = parts.join(' · ');
+    // Woran Hermes arbeitet, steht im Tooltip. In der Box wurde es zu lang (v1.5.1).
+    function workDetail(work) {
+        var parts = (work.items || []).map(function(it) {
+            if (it.kind === 'chat') return window.t('hermes.work.chat');
+            if (it.kind === 'cron') return window.t('hermes.work.cron') + (it.name ? ' „' + it.name + '“' : '');
+            return window.t('hermes.work.gateway');
+        }).filter(function(p, i, all) { return all.indexOf(p) === i; });
+        if (work.elapsed != null) parts.push(fmtElapsed(work.elapsed));
+        return parts.join(' · ');
+    }
+    // Klick führt dorthin, wo Hermes arbeitet
+    function workLink(work) {
+        var find = function(kind) { return (work.items || []).filter(function(it) { return it.kind === kind; })[0]; };
+        var chat = find('chat');
+        if (chat) return '/chat/' + (chat.session_id ? '#session=' + encodeURIComponent(chat.session_id) : '');
+        return find('cron') ? '/settings/#tab-cronjobs' : '/activity/';
     }
     function renderHermes(hermes) {
         var pill = $('#hermesStatus');
-        var st = hermes.state || 'unknown';
-        _work = hermes.working && hermes.working.active ? hermes.working : null;
-        var elapsed = _work && _work.elapsed;
-        _workSince = elapsed != null ? Date.now() - elapsed * 1000 : 0;
-        if (_work) st = 'working';
+        var work = hermes.working && hermes.working.active ? hermes.working : null;
+        var st = work ? 'working' : (hermes.state || 'unknown');
         pill.className = 'status-pill ' + st;
         pill.querySelector('.txt').textContent = window.t('hermes.status.' + st);
-        renderWorkDetail();
-        pill.title = [pill.querySelector('.detail').textContent,
+        pill.title = [work ? workDetail(work) : '',
             hermes.last_activity_human ? window.t('hermes.status.last_activity') + ' ' + hermes.last_activity_human +
                 ' (' + (hermes.source || '?') + ')' : ''].filter(Boolean).join('\n');
-        // Läuft eine Chat-Antwort, führt ein Klick direkt in die Session
-        var chat = _work && (_work.items || []).filter(function(it) { return it.kind === 'chat'; })[0];
-        if (chat) pill.href = window.hpUrl('/chat/') + (chat.session_id ? '#session=' + encodeURIComponent(chat.session_id) : '');
+        if (work) pill.href = window.hpUrl(workLink(work));
         else pill.removeAttribute('href');
         $('#hermesActivity').textContent = hermes.last_activity_human || '–';
     }
     window.addEventListener('hp:hermes-status', function(e) { renderHermes(e.detail); });
-    setInterval(function() { if (_work) renderWorkDetail(); }, 1000);
 
     function renderStatus(data) {
         // Aufgaben-KPIs
@@ -825,6 +899,159 @@ a.status-pill { text-decoration: none; }
     }
     loadAll();
     setInterval(loadAll, 30000);
+
+    // CPU-/RAM-Verlauf: Klick auf den Wert öffnet das Diagramm (v1.5.1)
+    (function() {
+        var dlg = $('#hist'), svg = $('#histSvg'), tip = $('#histTip');
+        var metric = 'cpu', minutes = 60, data = null, dots = [], picked = -1, timer = null, req = 0;
+        var L = 40, R = 10, T = 8, B = 24;      // Platz für die Achsen
+        var lang = window.HP_LANG || 'de';
+
+        function pct(v) { return v.toLocaleString(lang, { maximumFractionDigits: 1 }) + ' %'; }
+        function clock(ts) { return new Date(ts * 1000).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }); }
+        function put(tag, attrs, text) {
+            var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            Object.keys(attrs).forEach(function(k) { e.setAttribute(k, attrs[k]); });
+            if (text != null) e.textContent = text;
+            svg.appendChild(e);
+            return e;
+        }
+        function press(box, value) {
+            box.querySelectorAll('button').forEach(function(b) { b.setAttribute('aria-pressed', String(b.dataset.v === String(value))); });
+        }
+
+        function draw() {
+            var sum = data && data[metric];
+            press($('#histMetric'), metric);
+            press($('#histRange'), minutes);
+            dlg.style.setProperty('--hist-color', metric === 'cpu' ? 'var(--accent)' : 'var(--accent-2)');
+            $('#histNow').textContent = sum ? pct(sum.now) : '–';
+            $('#histAvg').textContent = sum ? pct(sum.avg) : '–';
+            $('#histMax').textContent = sum ? pct(sum.max) + ' · ' + clock(sum.max_ts) : '–';
+            $('#histGbBox').hidden = metric !== 'ram';
+            $('#histGb').textContent = sum && data.ram_total_gb
+                ? (sum.now / 100 * data.ram_total_gb).toLocaleString(lang, { maximumFractionDigits: 1 }) + ' / ' +
+                  data.ram_total_gb.toLocaleString(lang) + ' GB' : '–';
+            svg.textContent = '';
+            pick(-1);
+            dots = [];
+            var pts = data ? data.points.filter(function(p) { return p[metric]; }) : [];
+            $('#histEmpty').hidden = !data || pts.length > 1;
+            $('#histEmpty').textContent = window.t(pts.length ? 'dashboard.history.collecting' : 'dashboard.history.none');
+            if (pts.length < 2) return;
+
+            var w = svg.clientWidth, h = svg.clientHeight, base = h - B;
+            // Ruhige Rechner nicht als flache Linie am Boden zeigen
+            var peak = Math.max.apply(null, pts.map(function(p) { return p[metric][0]; }));
+            var top = [10, 20, 40, 60, 100].filter(function(t) { return peak <= t * 0.95 || t === 100; })[0];
+            var x = function(ts) { return L + (ts - data.start) / (data.end - data.start) * (w - L - R); };
+            var y = function(v) { return base - v / top * (base - T); };
+            [0, top / 2, top].forEach(function(v) {
+                put('line', { x1: L, x2: w - R, y1: y(v), y2: y(v), 'class': 'hist-grid' });
+                put('text', { x: L - 7, y: y(v) + 4, 'text-anchor': 'end' }, v + '%');
+            });
+            // Zeitmarken auf glatten Uhrzeiten des Browsers
+            var stepMin = minutes === 60 ? 15 : minutes === 360 ? 60 : 240;
+            if (w < 420) stepMin *= 2;
+            var tick = new Date(data.start * 1000);
+            tick.setHours(0, 0, 0, 0);
+            for (; tick.getTime() / 1000 <= data.end; tick.setMinutes(tick.getMinutes() + stepMin)) {
+                var tx = x(tick.getTime() / 1000);
+                if (tx >= L + 12 && tx <= w - R - 16) put('text', { x: tx, y: h - 6, 'text-anchor': 'middle' }, clock(tick.getTime() / 1000));
+            }
+            var defs = put('defs', {});
+            defs.innerHTML = '<linearGradient id="histFill" x1="0" y1="0" x2="0" y2="1">' +
+                '<stop offset="0" stop-color="var(--hist-color)" stop-opacity="0.32"/>' +
+                '<stop offset="1" stop-color="var(--hist-color)" stop-opacity="0.02"/></linearGradient>';
+            // Lücken (Portal oder Hermes-Rechner war aus) nicht überbrücken
+            var runs = [];
+            pts.forEach(function(p, i) {
+                if (!i || p.ts - pts[i - 1].ts > data.step * 2.5) runs.push([]);
+                var d = { x: x(p.ts), y: y(p[metric][0]), p: p };
+                runs[runs.length - 1].push(d);
+                dots.push(d);
+            });
+            runs.forEach(function(run) {
+                var line = run.map(function(d) { return d.x.toFixed(1) + ' ' + d.y.toFixed(1); }).join('L');
+                if (run.length === 1) line += 'h0.1';
+                else put('path', { d: 'M' + run[0].x.toFixed(1) + ' ' + base + 'L' + line + 'L' + run[run.length - 1].x.toFixed(1) + ' ' + base + 'Z', fill: 'url(#histFill)' });
+                put('path', { d: 'M' + line, 'class': 'hist-line' });
+            });
+            svg.setAttribute('aria-label', metric.toUpperCase() + ': ' + pct(sum.now) + ', ' + window.t('dashboard.history.avg') + ' ' +
+                pct(sum.avg) + ', ' + window.t('dashboard.history.max') + ' ' + pct(sum.max));
+        }
+
+        // Fadenkreuz am nächstgelegenen Messpunkt, per Maus, Finger oder ←/→
+        function pick(i) {
+            svg.querySelectorAll('.hist-cross, .hist-dot').forEach(function(e) { e.remove(); });
+            picked = i;
+            tip.hidden = i < 0;
+            if (i < 0) return;
+            var d = dots[i], v = d.p[metric];
+            put('line', { x1: d.x, x2: d.x, y1: T, y2: svg.clientHeight - B, 'class': 'hist-cross' });
+            put('circle', { cx: d.x, cy: d.y, r: 5, 'class': 'hist-dot' });
+            tip.querySelector('b').textContent = pct(v[0]);
+            tip.querySelector('span').textContent = clock(d.p.ts) +
+                (v[1] - v[0] >= 1 ? ' · ' + window.t('dashboard.history.max') + ' ' + pct(v[1]) : '');
+            var left = d.x + 12;
+            if (left + tip.offsetWidth > svg.clientWidth) left = d.x - 12 - tip.offsetWidth;
+            tip.style.left = Math.max(0, left) + 'px';
+        }
+        function hover(e) {
+            if (!dots.length) return;
+            var px = e.clientX - svg.getBoundingClientRect().left, best = 0;
+            dots.forEach(function(d, i) { if (Math.abs(d.x - px) < Math.abs(dots[best].x - px)) best = i; });
+            pick(best);
+        }
+        svg.addEventListener('pointermove', hover);
+        svg.addEventListener('pointerdown', hover);
+        svg.addEventListener('pointerleave', function() { pick(-1); });
+        svg.addEventListener('blur', function() { pick(-1); });
+        svg.addEventListener('keydown', function(e) {
+            if (!dots.length || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+            e.preventDefault();
+            var i = picked < 0 ? dots.length - 1 : picked + (e.key === 'ArrowLeft' ? -1 : 1);
+            pick(Math.max(0, Math.min(dots.length - 1, i)));
+        });
+
+        function load() {
+            var no = ++req;
+            $('#histPlot').classList.add('loading');
+            fetch('/api/system/history?minutes=' + minutes, { cache: 'no-store' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .catch(function() { return null; })
+                .then(function(d) {
+                    if (no !== req) return;
+                    $('#histPlot').classList.remove('loading');
+                    if (d) data = d;
+                    // Nicht unter der Maus wegzeichnen
+                    if (d && picked < 0) draw();
+                });
+        }
+        document.querySelectorAll('.sys-open').forEach(function(b) {
+            b.addEventListener('click', function() {
+                metric = b.dataset.metric;
+                dlg.showModal();
+                draw();
+                load();
+                clearInterval(timer);
+                timer = setInterval(load, 30000);
+            });
+        });
+        $('#histMetric').addEventListener('click', function(e) {
+            if (e.target.dataset.v) { metric = e.target.dataset.v; draw(); }
+        });
+        $('#histRange').addEventListener('click', function(e) {
+            if (e.target.dataset.v) { minutes = +e.target.dataset.v; pick(-1); press($('#histRange'), minutes); load(); }
+        });
+        $('#histClose').addEventListener('click', function() { dlg.close(); });
+        dlg.addEventListener('click', function(e) {      // Klick neben das Fenster
+            var r = dlg.getBoundingClientRect();
+            if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+        });
+        dlg.addEventListener('close', function() { clearInterval(timer); pick(-1); });
+        window.addEventListener('resize', function() { if (dlg.open) draw(); });
+    })();
 
     // Quick-Prompt
     $('#qpForm').addEventListener('submit', function(e) {

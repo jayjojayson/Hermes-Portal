@@ -18,6 +18,7 @@ sys.path.insert(0, str(SERVER))
 # config.py liest den Datenordner schon beim Import
 _TMP = tempfile.mkdtemp(prefix="hp-tests-")
 os.environ["HP_DATA_DIR"] = _TMP
+os.environ["HP_SYSTEM_HISTORY"] = "0"      # keine Messung im Hintergrund
 os.environ.pop("HP_CONFIG_FILE", None)
 os.environ.pop("HERMES_HOME", None)
 

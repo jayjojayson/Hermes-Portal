@@ -57,6 +57,7 @@ COPY _wiki_server/__version__.py \
      _wiki_server/hermes_kanban.py \
      _wiki_server/hermes_mcp.py \
      _wiki_server/hermes_usage.py \
+     _wiki_server/system_history.py \
      _wiki_server/i18n.py \
      _wiki_server/wiki_app.py \
      _wiki_server/entry_pyinstaller.py \

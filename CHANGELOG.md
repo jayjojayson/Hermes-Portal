@@ -16,6 +16,31 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.1] — 2026-12-22
+
+📈 **Dashboard: Verlauf für CPU und RAM. Chat: Arbeitsschritte in einer Zeile.**
+
+### Added
+- **Dashboard / CPU und RAM:** Ein Klick auf den Wert öffnet ein Diagramm mit dem Verlauf
+  der letzten Stunde, der letzten 6 oder 24 Stunden, dazu Durchschnitt und Spitze. Das
+  Portal misst dafür einmal pro Minute, auch wenn niemand das Dashboard geöffnet hat. Die
+  Aufzeichnung beginnt mit dem ersten Start dieser Version und übersteht Neustarts bis auf
+  höchstens die letzten 10 Minuten. Sie braucht Hermes unter Linux; `HP_SYSTEM_HISTORY=0`
+  schaltet sie ab.
+
+### Changed
+- **Chat / Tool-Aufrufe:** Ist die Antwort fertig, stehen alle Tool-Aufrufe und
+  Gedankengänge in einer Zeile über der Antwort, mit Anzahl und Dauer. Ein Klick klappt die
+  Schritte auf, ein Klick auf einen Schritt zeigt Eingabe und Ergebnis. Was Hermes
+  zwischendurch geschrieben hat, bleibt sichtbar. Vorbild ist die Hermes-Desktop-App.
+- **Dashboard / Status:** Die Box oben rechts zeigt nur noch „Hermes arbeitet“. Woran und
+  wie lange, steht im Tooltip. Der Klick führt jetzt immer weiter: zur Chat-Session, zu den
+  Cronjobs oder zum Live-Log.
+- **README / Briefing:** Erklärt, wann ein Cronjob ein Startskript in `~/.hermes/scripts/`
+  braucht und wie es ohne Zugangsdaten auskommt.
+
+---
+
 ## [1.5.0] — 2026-12-22
 
 ↔️ **Chat: Spalten in der Breite ziehen, Warteschlange für Nachrichten, Antworten verschwinden nicht mehr.**

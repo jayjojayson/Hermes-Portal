@@ -807,6 +807,23 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
     max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: 0.75rem; color: var(--text);
 }
+
+/* Fertige Antwort: alle Arbeitsschritte in einer Zeile (v1.5.1) */
+.turn-fold { border: 0; background: none; }
+.turn-fold > summary { display: flex; align-items: center; gap: 6px; padding: 3px 0; list-style: none; }
+.turn-fold > summary::-webkit-details-marker { display: none; }
+.turn-fold > summary::after { content: '›'; flex: none; transition: transform 0.15s; }
+.turn-fold[open] > summary { border-bottom: 0; }
+.turn-fold[open] > summary::after { transform: rotate(90deg); }
+.turn-fold > summary:hover { color: var(--accent); }
+.turn-fold > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-steps { margin: 4px 0 2px; padding-left: 10px; border-left: 2px solid var(--border); }
+.turn-steps .live-tool { border: 0; border-radius: 0; }
+.turn-steps .live-tool > summary { padding: 3px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-steps .live-tool > summary:hover { color: var(--text); }
+.turn-steps .live-tool pre { margin: 2px 4px 6px; border: 0; border-radius: 6px; background: var(--surface2); color: var(--text); font-size: 0.75rem; }
+.turn-steps .step-label { padding: 0 4px; font-size: 0.72rem; }
+
 .reasoning-block { margin-bottom: 6px; font-size: 0.8rem; color: var(--text-dim); }
 .reasoning-block summary { cursor: pointer; }
 .reasoning-block pre { white-space: pre-wrap; font-size: 0.75rem; max-height: 260px; overflow: auto; }
@@ -1637,17 +1654,21 @@ function renderMessages(forceScroll) {
     if (state.truncated) {
         el.insertAdjacentHTML('beforeend', '<div class="chat-truncated">… ältere Nachrichten ausgeblendet</div>');
     }
-    var activity = [];
-    function flushActivity() {
-        if (!activity.length) return;
-        el.appendChild(renderActivity(activity));
-        activity = [];
+    // Ein Turn sind alle Beiträge von Hermes zwischen zwei Nachrichten von dir
+    var turn = [], turnStart = 0;
+    function flushTurn(isLast) {
+        if (!turn.length) return;
+        // Der laufende Turn bleibt offen. Steht deine Nachricht noch aus
+        // (pendingText), ist der letzte gespeicherte Turn schon der vorige.
+        var running = isLast && jobRunningHere() && !state.pendingText;
+        (running ? renderOpenTurn : renderFoldedTurn)(el, turn, turnStart);
+        turn = [];
     }
     // Hinweise des Portals stehen dort, wo sie entstanden sind
     var notes = state.localNotes.slice();
     function flushNotes(ts) {
         while (notes.length && (ts === undefined || notes[0].ts < ts)) {
-            flushActivity();
+            flushTurn();
             var note = notes.shift(), b = renderBubble('bot', note.text, note.ts);
             b.classList.add('local');
             el.appendChild(b);
@@ -1656,19 +1677,14 @@ function renderMessages(forceScroll) {
     state.messages.forEach(function (m) {
         if (m.role === 'user') {
             flushNotes(m.timestamp || 0);
-            flushActivity();
+            flushTurn();
             el.appendChild(renderBubble('user', m.content, m.timestamp));
-        } else if (m.role === 'assistant') {
-            if ((m.content || '').trim() || m.reasoning) {
-                flushActivity();
-                el.appendChild(renderBubble('bot', m.content, m.timestamp, m.reasoning));
-            }
-            (m.tool_calls || []).forEach(function (c) { activity.push({ kind: 'call', name: c.name, text: c.args }); });
-        } else if (m.role === 'tool') {
-            activity.push({ kind: 'result', name: m.tool_name || 'Ergebnis', text: m.content });
+            turnStart = m.timestamp || 0;
+        } else if (m.role === 'assistant' || m.role === 'tool') {
+            turn.push(m);
         }
     });
-    flushActivity();
+    flushTurn(true);
     if (state.pendingText || (state.live && state.live.el)) flushNotes();
     if (state.pendingText) {
         el.appendChild(renderBubble('user', state.pendingText, Date.now() / 1000));
@@ -1715,6 +1731,115 @@ function renderBubble(role, text, ts, reasoning) {
     col.appendChild(time);
     wrap.appendChild(col);
     return wrap;
+}
+
+// Hermes arbeitet noch: Schritte einzeln zeigen, so wie sie entstehen
+function renderOpenTurn(el, turn) {
+    var activity = [];
+    function flush() {
+        if (activity.length) el.appendChild(renderActivity(activity));
+        activity = [];
+    }
+    turn.forEach(function (m) {
+        if (m.role === 'tool') {
+            activity.push({ kind: 'result', name: m.tool_name || 'Ergebnis', text: m.content });
+            return;
+        }
+        if ((m.content || '').trim() || m.reasoning) {
+            flush();
+            el.appendChild(renderBubble('bot', m.content, m.timestamp, m.reasoning));
+        }
+        (m.tool_calls || []).forEach(function (c) { activity.push({ kind: 'call', name: c.name, text: c.args }); });
+    });
+    flush();
+}
+
+// Antwort fertig: Tool-Aufrufe und Gedankengänge in einer Zeile über der Antwort,
+// wie in der Hermes-Desktop-App (v1.5.1). Was Hermes geschrieben hat, bleibt stehen.
+function renderFoldedTurn(el, turn, start) {
+    var steps = [], bubbles = [], answer = null;
+    var usesTools = turn.some(function (m) { return m.role === 'tool' || (m.tool_calls || []).length; });
+    turn.forEach(function (m) {
+        if (m.role === 'tool') {
+            var open = steps.filter(function (s) { return s.kind === 'tool' && s.result === undefined; });
+            var call = open.filter(function (s) { return m.tool_call_id && s.id === m.tool_call_id; })[0] ||
+                open.filter(function (s) { return !s.id || !m.tool_call_id; })[0];
+            if (call) call.result = m.content || '';
+            else steps.push({ kind: 'tool', name: m.tool_name || '?', result: m.content || '' });
+            answer = null;
+            return;
+        }
+        var text = (m.content || '').trim();
+        if (m.reasoning && usesTools) steps.push({ kind: 'reasoning', text: m.reasoning });
+        if (text || (m.reasoning && !usesTools)) {
+            answer = renderBubble('bot', m.content, m.timestamp, usesTools ? '' : m.reasoning);
+            bubbles.push(answer);
+        }
+        (m.tool_calls || []).forEach(function (c) {
+            steps.push({ kind: 'tool', id: c.id, name: c.name, args: c.args });
+            answer = null;      // danach kam noch Arbeit: Das war nur ein Zwischenstand
+        });
+    });
+    bubbles.forEach(function (b) { el.appendChild(b); });
+    if (!usesTools) return;
+    var end = turn[turn.length - 1].timestamp || 0;
+    el.insertBefore(renderTurnFold(steps, 'turn' + turn[0].id, start && end ? end - start : 0), answer);
+}
+
+// Aufgeklapptes bleibt offen, auch wenn der Verlauf neu gezeichnet wird
+var _openFolds = {};
+function foldable(cls, key, summary) {
+    var det = document.createElement('details');
+    det.className = cls;
+    det.innerHTML = '<summary>' + summary + '</summary>';
+    det.open = !!_openFolds[key];
+    det.addEventListener('toggle', function () {
+        if (det.open) _openFolds[key] = true; else delete _openFolds[key];
+    });
+    return det;
+}
+
+function renderTurnFold(steps, key, seconds) {
+    var names = [], calls = 0;
+    steps.forEach(function (s) {
+        if (s.kind !== 'tool') return;
+        calls++;
+        if (names.indexOf(s.name) < 0) names.push(s.name);
+    });
+    seconds = Math.round(seconds);
+    var time = seconds < 2 ? '' : ' · ' + (seconds >= 60 ? Math.floor(seconds / 60) + ' min ' : '') + (seconds % 60) + ' s';
+    var wrap = document.createElement('div');
+    wrap.className = 'message activity';
+    var det = foldable('activity-block turn-fold', key, '<span>⚙️ ' + calls + ' ' +
+        escapeHtml(_T(calls === 1 ? 'chat.fold.call' : 'chat.fold.calls')) + time +
+        ' · ' + escapeHtml(names.slice(0, 6).join(', ')) + (names.length > 6 ? ' …' : '') + '</span>');
+    var list = document.createElement('div');
+    list.className = 'turn-steps';
+    steps.forEach(function (s, i) { list.appendChild(renderStep(s, key + ':' + i)); });
+    det.appendChild(list);
+    wrap.appendChild(det);
+    return wrap;
+}
+
+function renderStep(s, key) {
+    if (s.kind === 'reasoning') {
+        var think = foldable('live-tool', key, '💭 ' + escapeHtml(_T('chat.live.reasoning')));
+        think.insertAdjacentHTML('beforeend', '<pre>' + escapeHtml(s.text) + '</pre>');
+        return think;
+    }
+    // Kurz sagen, worum es ging: das erste Textargument (Befehl, Pfad, Suchbegriff …)
+    var args = s.args || '', hint = '';
+    try {
+        var data = JSON.parse(args);
+        args = JSON.stringify(data, null, 2);
+        Object.keys(data || {}).some(function (k) { hint = typeof data[k] === 'string' ? data[k] : ''; return hint; });
+    } catch (e) { /* roher Text */ }
+    if (args === '{}' || args === '""') args = '';
+    var det = foldable('live-tool', key, '🔧 <span class="tool-name">' + escapeHtml(s.name) + '</span> ' +
+        escapeHtml(hint.replace(/\s+/g, ' ').slice(0, 160)));
+    det.insertAdjacentHTML('beforeend', (args ? '<pre>' + escapeHtml(args) + '</pre>' : '') +
+        (s.result ? '<div class="step-label">↳ ' + escapeHtml(_T('chat.fold.result')) + '</div><pre>' + escapeHtml(s.result) + '</pre>' : ''));
+    return det;
 }
 
 function renderActivity(items) {

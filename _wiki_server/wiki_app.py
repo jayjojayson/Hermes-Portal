@@ -30,6 +30,7 @@ import yaml
 from config import get_config, public_config_dict, DEFAULTS as CONFIG_DEFAULTS
 from hermes_client import get_client, reset_client, HAS_PARAMIKO
 import hermes_usage
+import system_history as _syshist
 from __version__ import VERSION as PORTAL_VERSION
 import i18n as _i18n
 
@@ -2019,56 +2020,20 @@ def get_system_stats():
              "uptime_human": None, "load_1m": None}
     client = get_client()
 
-    # CPU – /proc/stat sampling (2 Reads im Abstand von ~120ms)
-    def _cpu_times():
-        raw = client.read_text("/proc/stat")
-        if not raw:
-            return None
-        line = raw.splitlines()[0]
-        parts = line.split()[1:9]
-        try:
-            vals = [int(x) for x in parts]
-        except ValueError:
-            return None
-        if len(vals) < 4:
-            return None
-        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
-        total = sum(vals)
-        return idle, total
+    # CPU – /proc/stat zweimal lesen (Abstand ~120 ms)
     try:
-        s1 = _cpu_times()
-        if s1 is not None:
+        before = _syshist.parse_cpu(client.read_text("/proc/stat"))
+        if before is not None:
             threading.Event().wait(0.12)
-            s2 = _cpu_times()
-            if s2 is not None:
-                i1, t1 = s1
-                i2, t2 = s2
-                dt = max(1, t2 - t1)
-                di = i2 - i1
-                stats["cpu_pct"] = round(100.0 * (dt - di) / dt, 1)
+            stats["cpu_pct"] = _syshist.cpu_percent(before, _syshist.parse_cpu(client.read_text("/proc/stat")))
     except Exception:
         pass
 
     # RAM – /proc/meminfo
     try:
-        raw = client.read_text("/proc/meminfo")
-        if raw:
-            info = {}
-            for line in raw.splitlines():
-                k, _, rest = line.partition(":")
-                v = rest.strip().split()
-                if v:
-                    try:
-                        info[k] = int(v[0])
-                    except ValueError:
-                        continue
-            total_kb = info.get("MemTotal", 0)
-            avail_kb = info.get("MemAvailable", info.get("MemFree", 0))
-            used_kb = max(0, total_kb - avail_kb)
-            if total_kb:
-                stats["ram_total_gb"] = round(total_kb / 1024 / 1024, 1)
-                stats["ram_used_gb"] = round(used_kb / 1024 / 1024, 1)
-                stats["ram_pct"] = round(100.0 * used_kb / total_kb, 1)
+        ram = _syshist.parse_ram(client.read_text("/proc/meminfo"))
+        if ram:
+            stats["ram_pct"], stats["ram_used_gb"], stats["ram_total_gb"] = ram
     except Exception:
         pass
 
@@ -2528,6 +2493,12 @@ def api_quick_prompt():
 def api_system_status():
     """Standalone System-Stats."""
     return jsonify(get_system_stats())
+
+
+@app.route("/api/system/history")
+def api_system_history():
+    """CPU- und RAM-Verlauf für das Popup im Dashboard."""
+    return jsonify(_syshist.history(request.args.get("minutes", default=60, type=int)))
 
 
 @app.route("/favicon.ico")
@@ -5083,6 +5054,8 @@ def api_briefing_config_post():
 
 
 # --------------------------------------------------------------------
+
+_syshist.start()
 
 if __name__ == '__main__':
     print(f"🚀 Hermes Portal startet auf http://{cfg.bind_host}:{cfg.bind_port}")

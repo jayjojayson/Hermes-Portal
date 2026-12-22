@@ -3,6 +3,15 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.1
+
+- **📈 Verlauf für CPU und RAM:** Klick auf den Wert im Dashboard öffnet ein
+  Diagramm (1, 6 oder 24 Stunden). Aufgezeichnet wird ab diesem Update.
+- **⚙️ Chat aufgeräumt:** Nach der fertigen Antwort stehen alle Tool-Aufrufe
+  in einer Zeile. Anklicken klappt sie wieder auf.
+- **🏠 Statusbox gekürzt** auf „Hermes arbeitet“. Der Klick führt dorthin, wo
+  Hermes arbeitet.
+
 ## 1.5.0
 
 - **↔️ Spalten im Chat ziehen:** Session-Liste und Explorer breiter oder
