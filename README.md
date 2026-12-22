@@ -52,7 +52,7 @@ dark-mode web UI:
   - 🧠 Shows the active model; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
   - ⌨️ Slash commands with suggestions: `/new [title]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` sends text starting with "/" unchanged)
   - ↑↓ Jump to the start or end of a chat; sessions open at the latest message
-  - Optional **Yolo mode** in Settings lets Hermes run commands without asking (the Portal has no approval dialogs)
+  - Optional **Yolo mode** (switch in the chat or in Settings) lets Hermes run commands without asking (the Portal has no approval dialogs)
 - **⚡ Activity** — Live log of all Hermes actions (stays where you scrolled)
 - **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage stats (day details + 7/30/90-day history), App config (with SSH key wizard), Support
 - **🌐 UI in 4 languages** — English (default), German, Spanish, French (community-contributable JSON tables under `_wiki_server/i18n/`)

@@ -93,12 +93,6 @@ import webbrowser
 from pathlib import Path
 
 
-def _resource_path(rel: str) -> str:
-    """Pfad zu eingebetteten Ressourcen — funktioniert bei PyInstaller und im Dev."""
-    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
-    return str(Path(base) / rel)
-
-
 def _user_data_dir() -> Path:
     """Plattform-konventioneller Schreib-Ort für User-Daten.
 
@@ -257,7 +251,7 @@ def main() -> int:
             version = ""
         title = "Hermes Portal" + (f" v{version}" if version else "")
         _trace("creating pywebview window …")
-        win = webview.create_window(
+        webview.create_window(
             title,
             url,
             width=1400,

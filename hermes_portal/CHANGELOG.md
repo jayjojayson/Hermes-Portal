@@ -3,6 +3,16 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.8
+
+- **🔎 Wiki-Liste sortieren:** Klick auf „Erstellt“, „Aktualisiert“, „Tags“
+  oder „Name“.
+- **⚡ Yolo-Schalter im Chat:** direkt neben den Anhang-Knöpfen.
+- **🧠 Dashboard zeigt „Hermes arbeitet“**, wenn eine Chat-Antwort, ein
+  Cronjob oder Telegram gerade läuft.
+- **🛠 Behoben:** Im Explorer wurden Dateien mit Apostroph im Namen ohne
+  Rückfrage gelöscht. Die Speichern-Leiste ist nur noch eine Zeile hoch.
+
 ## 1.4.7
 
 - **🧠 Denkstufe im Chat:** Klick auf den Modell-Chip, dann Aus, Niedrig,

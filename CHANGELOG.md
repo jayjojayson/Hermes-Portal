@@ -16,6 +16,46 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.8] — 2026-12-22
+
+🔎 **Wiki-Liste sortieren, Yolo-Schalter im Chat, Dashboard zeigt laufende Arbeit.**
+
+### Added
+- **Wiki / Listenansicht:** Ein Klick auf „Name“, „Erstellt“, „Aktualisiert“
+  oder „Tags“ sortiert die Tabelle, ein zweiter Klick dreht die Reihenfolge
+  um. Die Auswahl bleibt gespeichert.
+- **Chat / Yolo-Modus:** Schalter direkt neben den Anhang-Knöpfen. Er zeigt,
+  ob der Modus an ist, und ist derselbe wie unter Einstellungen → App, gilt
+  also für alle Portal-Chats.
+- **Dashboard:** Die Anzeige oben rechts meldet „Hermes arbeitet“ mit Quelle
+  und bei Chat-Antworten mit Laufzeit. Ein Klick öffnet dann den Chat. Erkannt
+  werden Portal-Chat, Cronjobs und Messenger wie Telegram, soweit Hermes sie
+  in `jobs.json` und `gateway_state.json` meldet. Sitzungen im Terminal oder
+  in der Desktop-App erscheinen dort nicht. Auch der Punkt im Seitenkopf
+  zeigt es auf jeder Seite an.
+- **API:** `/api/hermes/status` liefert nur den Hermes-Status.
+
+### Changed
+- **Einstellungen / App:** Die Leiste „Änderungen übernehmen“ ist nur noch
+  eine Zeile hoch.
+- **Seitenkopf:** Der Status-Punkt lud bisher auf jeder Seite die kompletten
+  Dashboard-Daten samt Wiki. Er nutzt jetzt die kleine Status-Abfrage und
+  pausiert, wenn der Tab im Hintergrund ist.
+
+### Fixed
+- **Explorer und Wiki:** Bei Namen mit Apostroph fiel die Rückfrage vor dem
+  Löschen aus. Im Explorer wurde die Datei dann sofort gelöscht.
+- **Wiki:** Seiten mit leerem `tags:`-Feld oder einer Zahl als Titel führten
+  zu einem Serverfehler. Tags als Text (`tags: a, b`) werden jetzt gelesen.
+- **Seitenleiste:** Titel unter „Zuletzt“ werden korrekt maskiert, und unter
+  Home Assistant wird das Dashboard wieder als solches erkannt.
+
+### Removed
+- Nicht mehr benutzter Code: alter Skill-Editor-Dialog, ungenutzte
+  Hilfsfunktionen in Portal, Konfiguration und Desktop-Start.
+
+---
+
 ## [1.4.7] — 2026-12-22
 
 🧠 **Denkstufe im Chat, News und Briefing mit deinen Feeds, bessere Spracheingabe.**

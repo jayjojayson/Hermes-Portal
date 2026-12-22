@@ -1185,11 +1185,9 @@
         </div>
 
         <!-- Sticky Save-Bar am Tab-Ende -->
-        <div class="settings-section" style="position:sticky; bottom:0; z-index:10; background:var(--bg-secondary); border:1px solid var(--accent-primary); display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-            <span style="font-weight:600;">💾 {{ t('settings.save_bar.title') }}</span>
-            <span style="font-size:0.82rem; color:var(--text-secondary); flex:1;">
-                {{ t('settings.save_bar.hint') }}
-            </span>
+        <div class="app-save-bar">
+            <span class="app-save-bar-title">💾 {{ t('settings.save_bar.title') }}</span>
+            <span class="app-save-bar-hint" title="{{ t('settings.save_bar.hint') }}">{{ t('settings.save_bar.hint') }}</span>
             <span class="save-feedback" id="app-save-feedback-bottom">✓ {{ t('settings.saved') }}</span>
             <button class="btn-sm btn-sm-secondary" onclick="testAppConnection()">🔌 {{ t('settings.app.connection.test') }}</button>
             <button class="btn-sm btn-sm-primary" onclick="saveAppConfig()">💾 {{ t('common.save') }}</button>
@@ -1197,6 +1195,15 @@
     </div>
 
     <style>
+    /* Speichern-Leiste: immer nur eine Zeile hoch, der Hinweis wird bei Platzmangel gekürzt */
+    .app-save-bar { position:sticky; bottom:0; z-index:10; display:flex; align-items:center; gap:0.6rem; padding:7px 12px; margin-bottom:1rem;
+        background:var(--bg-secondary); border:1px solid var(--accent-primary); border-radius:10px; }
+    .app-save-bar-title { font-weight:600; font-size:0.88rem; white-space:nowrap; }
+    .app-save-bar-hint { flex:1 1 0; min-width:0; font-size:0.76rem; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .app-save-bar .btn-sm { flex-shrink:0; white-space:nowrap; }
+    .app-save-bar .save-feedback { margin-left:0; white-space:nowrap; }
+    .app-save-bar .save-feedback:not(.show) { display:none; }
+    @media (max-width: 640px) { .app-save-bar-title { display:none; } }
     .app-field { display:flex; flex-direction:column; gap:4px; font-size:0.86rem; color:var(--text-secondary); }
     .app-field > span { font-weight:600; color:var(--text-primary); }
     .app-input { width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-primary); color:var(--text-primary); font-size:0.9rem; box-sizing:border-box; }
@@ -1938,20 +1945,6 @@
     </div>
 </div>
 
-<!-- Skill Editor Modal -->
-<div class="modal-overlay" id="skill-modal">
-    <div class="modal" style="max-width: 900px; width: 95%;">
-        <h3 id="skill-modal-title">🛠️ Skill bearbeiten</h3>
-        <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.5rem;" id="skill-modal-path"></div>
-        <textarea id="skill-editor-content" rows="25" style="width:100%; min-height: 400px; font-family: var(--mono); font-size: 0.88rem; line-height: 1.6; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; resize: vertical; box-sizing: border-box;" spellcheck="false"></textarea>
-        <div class="modal-buttons" style="margin-top: 1rem;">
-            <span class="save-feedback" id="skill-feedback">✓ Gespeichert!</span>
-            <button class="btn-sm btn-sm-warning" onclick="closeSkillEditor()">Schließen</button>
-            <button class="btn-sm btn-sm-primary" onclick="saveSkill()">💾 {{ t('common.save') }}</button>
-        </div>
-    </div>
-</div>
-
 <!-- New Memory Modal -->
 <div class="modal-overlay" id="new-memory-modal">
     <div class="modal">
@@ -1993,13 +1986,6 @@ function fmtNum(n) {
     if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
     if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
     return n.toLocaleString();
-}
-
-function formatSize(bytes) {
-    if (!bytes && bytes !== 0) return '0 B';
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
 // ============================================================
@@ -3322,7 +3308,6 @@ function usageJumpToday() {
 // ============================================================
 var _allSkills = [];
 var _currentSkillUrlKey = '';
-var _skillSourceFilter = 'all';
 
 function loadSkills() {
     fetch('/api/settings/skills')
@@ -3340,24 +3325,15 @@ function loadSkills() {
     });
 }
 
-function setSourceFilter(source, el) {
-    _skillSourceFilter = source;
-    document.querySelectorAll('.filter-chip').forEach(function(c) { c.classList.remove('active'); });
-    if (el) el.classList.add('active');
-    filterSkills();
-}
-
 function filterSkills() {
     var query = (document.getElementById('skills-search-input') || {}).value || '';
     query = query.toLowerCase().trim();
     var filtered = _allSkills.filter(function(s) {
-        var matchSource = _skillSourceFilter === 'all' || s.source === _skillSourceFilter;
-        var matchQuery = !query ||
+        return !query ||
             (s.name || '').toLowerCase().includes(query) ||
             (s.title || '').toLowerCase().includes(query) ||
             (s.description || '').toLowerCase().includes(query) ||
             (s.category || '').toLowerCase().includes(query);
-        return matchSource && matchQuery;
     });
     renderSkills(filtered);
 }
@@ -3463,14 +3439,6 @@ function saveSkillInline() {
         }
     });
 }
-
-// Compat-Wrapper (falls alte Referenzen im Modal noch existieren)
-function openSkillEditor(urlKey, skillName, skillPath) {
-    // Einfach inline öffnen
-    selectSkill(urlKey, skillName, skillPath, null);
-}
-function closeSkillEditor() { /* kein Modal mehr */ }
-function saveSkill() { saveSkillInline(); }
 
 // ============================================================
 // Line Numbers (Skills & References)
@@ -3647,11 +3615,6 @@ function deleteReferenceInline() {
     })
     .catch(function(e) { alert('Fehler: ' + e); });
 }
-
-// Compat-Wrapper
-function deleteReference(name) { _currentRefName = name; deleteReferenceInline(); }
-function saveReference(name) { _currentRefName = name; saveReferenceInline(); }
-function toggleRefExpand(name) { /* nicht mehr nötig */ }
 
 // ============================================================
 // MEMORIES (Personality Tab)

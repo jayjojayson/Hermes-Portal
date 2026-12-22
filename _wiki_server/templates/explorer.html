@@ -88,7 +88,7 @@
                     {% else %}
                     <a href="{{ url_for('explorer_zip', path=(current_path + '/' + e.name).lstrip('/')) }}" title="Ordner als ZIP herunterladen">🗜️</a>
                     {% endif %}
-                    <form method="POST" action="{{ url_for('explorer_delete') }}" style="display:inline;" onsubmit="return confirm('„{{ e.name }}“ wirklich löschen{% if e.is_dir %} (inkl. Inhalt){% endif %}?');">
+                    <form method="POST" action="{{ url_for('explorer_delete') }}" style="display:inline;" onsubmit="return confirm({{ ('„' ~ e.name ~ '“ wirklich löschen' ~ (' (inkl. Inhalt)' if e.is_dir else '') ~ '?')|tojson|forceescape }});">
                         <input type="hidden" name="path" value="{{ (current_path + '/' + e.name).lstrip('/') }}">
                         <input type="hidden" name="parent" value="{{ current_path }}">
                         <button type="submit" class="danger" title="Löschen">🗑️</button>

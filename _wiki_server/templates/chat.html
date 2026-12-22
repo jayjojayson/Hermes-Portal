@@ -464,6 +464,11 @@ body.chat-splitter-dragging * { user-select: none !important; }
     max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+.tool-btn:disabled { opacity: 0.45; cursor: default; }
+.yolo-btn.active, .yolo-btn.active:hover {
+    border-color: var(--warning); color: var(--warning); font-weight: 600;
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
 
 .send-btn {
     width: 38px; height: 38px; border-radius: 50%; border: none;
@@ -721,6 +726,8 @@ body[data-page="chat"] .footer {
     .chat-tools-right { margin-left: auto; min-width: 0; }
     #exchange-btn { display: none !important; }
     .tool-btn { width: 32px; height: 32px; }
+    .yolo-btn { padding: 0; width: 32px; }
+    .yolo-label { display: none; }
     .send-btn { width: 36px; height: 36px; }
     .model-chip { max-width: 42vw; }
     .model-chip-name { min-width: 0; }
@@ -924,6 +931,10 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                         <button class="tool-btn tool-btn-text" id="exchange-btn"
                                 title="{{ t('chat.button.shared') }}"
                                 onclick="useExchangeFolder()">📂 <span id="exchange-btn-name">{{ exchange_path.rsplit('/', 1)[-1] or exchange_path }}</span></button>
+
+                        <button type="button" class="tool-btn tool-btn-text yolo-btn" id="yolo-btn" aria-pressed="false" disabled
+                                title="{{ t('chat.yolo.title_off') }}" aria-label="{{ t('chat.yolo.name') }}"
+                                onclick="setYolo(!(state.modelInfo || {}).yolo)">⚡ <span class="yolo-label">{{ t('chat.yolo.off') }}</span></button>
 
                         <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                     </div>
@@ -2177,6 +2188,7 @@ function renderModelChip() {
     var nameEl = document.getElementById('model-chip-name');
     var scopeEl = document.getElementById('model-chip-scope');
     var chip = document.getElementById('model-chip');
+    renderYolo();
     if (!nameEl) return;
     nameEl.textContent = eff.model ? shortModel(eff.model) : 'Modell?';
     var tags = [];
@@ -2189,6 +2201,33 @@ function renderModelChip() {
         (level ? '\nDenkstufe: ' + reasoningName(level) + (eff.reasoning ? ' (nur diese Session)' : ' (Standard)') : '') +
         '\nKlicken zum Wechseln (/model)';
 }
+
+// ---- Yolo-Modus (v1.4.8) ----
+// Derselbe Schalter wie unter Einstellungen → App: gilt für alle Portal-Chats.
+function renderYolo() {
+    var btn = document.getElementById('yolo-btn');
+    if (!btn || !state.modelInfo) return;
+    var on = !!state.modelInfo.yolo;
+    btn.disabled = false;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on);
+    btn.title = t(on ? 'chat.yolo.title_on' : 'chat.yolo.title_off');
+    btn.querySelector('.yolo-label').textContent = t(on ? 'chat.yolo.on' : 'chat.yolo.off');
+}
+
+function setYolo(want) {
+    if (want && !confirm(t('chat.yolo.confirm'))) return Promise.resolve();
+    return postJson('/api/chat/command', { command: 'yolo', enabled: want })
+        .then(function (d) {
+            if (state.modelInfo) state.modelInfo.yolo = d.enabled;
+            renderYolo();
+            addLocalNote(t(d.enabled ? 'chat.yolo.note_on' : 'chat.yolo.note_off'));
+        })
+        .catch(function (e) { addLocalNote('⚠️ ' + e.message); });
+}
+
+// In einem anderen Tab geändert? Beim Zurückkehren neu laden.
+document.addEventListener('visibilitychange', function () { if (!document.hidden) loadModelInfo(); });
 
 // ---- Denkstufe (v1.4.7) ----
 var REASONING_NAMES = { none: 'Aus', minimal: 'Minimal', low: 'Niedrig', medium: 'Mittel',
@@ -2636,14 +2675,7 @@ function runSlashCommand(text) {
         var on = (state.modelInfo || {}).yolo;
         var want = arg ? /^(on|an|1|true|ein)$/i.test(arg) : !on;
         if (arg && !/^(on|an|1|true|ein|off|aus|0|false)$/i.test(arg)) { addLocalNote('Nutzung: `/yolo on` oder `/yolo off`'); return; }
-        if (want && !confirm('Yolo-Modus einschalten?\n\nHermes führt dann auch heikle Befehle ohne Rückfrage aus (gilt für alle Portal-Chats).')) return;
-        postJson('/api/chat/command', { command: 'yolo', enabled: want })
-            .then(function (d) {
-                if (state.modelInfo) state.modelInfo.yolo = d.enabled;
-                addLocalNote(d.enabled ? '⚡ Yolo-Modus **an**: Hermes führt Befehle ohne Rückfrage aus.'
-                    : '🛡 Yolo-Modus **aus**: Hermes lehnt Befehle ab, die eine Freigabe bräuchten.');
-            })
-            .catch(function (e) { addLocalNote('⚠️ ' + e.message); });
+        setYolo(want);
         return;
     }
     case '/version':

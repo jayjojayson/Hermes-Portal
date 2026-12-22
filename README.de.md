@@ -54,7 +54,7 @@ zur Verfügung:
   - 🧠 Zeigt das aktive Modell; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
   - ⌨️ Slash-Befehle mit Vorschlägen: `/new [titel]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` schickt Text mit „/“ unverändert)
   - ↑↓ Zum Anfang oder Ende eines Chats springen; Sessions öffnen beim neuesten Beitrag
-  - Optionaler **Yolo-Modus** in den Settings lässt Hermes Befehle ohne Rückfrage ausführen (das Portal hat keine Freigabe-Dialoge)
+  - Optionaler **Yolo-Modus** (Schalter im Chat oder in den Settings) lässt Hermes Befehle ohne Rückfrage ausführen (das Portal hat keine Freigabe-Dialoge)
 - **⚡ Aktivität** — Live-Log aller Hermes-Aktionen (bleibt stehen, wo du hingescrollt hast)
 - **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage-Stats (Tagesdetails + Verlauf über 7/30/90 Tage), App-Config (mit SSH-Key-Wizard), Support
 
@@ -516,6 +516,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/api/chat/transcribe` |
 | POST | `/api/chat/upload` |
 | GET | `/api/dashboard/status` |
+| GET | `/api/hermes/status` |
 | GET | `/api/news` |
 | GET | `/api/pages` |
 | POST | `/api/quick-prompt` |

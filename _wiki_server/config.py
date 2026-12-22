@@ -244,8 +244,6 @@ class AppConfig:
     @property
     def user_name(self) -> str:         return str(self._values.get("user_name") or "Du")
     @property
-    def agent_persona(self) -> str:     return str(self._values.get("agent_persona") or "")
-    @property
     def connection_mode(self) -> str:   return str(self._values.get("connection_mode") or "local").lower()
     @property
     def agent_host(self) -> str:        return str(self._values.get("agent_host") or "127.0.0.1")
@@ -411,10 +409,6 @@ class AppConfig:
             except OSError:
                 pass
 
-    def reload(self) -> None:
-        with _LOCK:
-            self._values = _load_raw()  # _apply_env läuft jetzt nur noch beim First-Install in _load_raw
-
 
 # ----- Singleton --------------------------------------------------------------
 
@@ -429,12 +423,6 @@ def get_config() -> AppConfig:
                 # _apply_env läuft jetzt nur noch beim First-Install in _load_raw
                 _cfg = AppConfig(_load_raw())
     return _cfg
-
-
-def reload_config() -> AppConfig:
-    cfg = get_config()
-    cfg.reload()
-    return cfg
 
 
 # Liste der Settings, die niemals nach außen geschickt werden (Secrets-Scrubbing)

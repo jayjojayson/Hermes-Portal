@@ -16,6 +16,44 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.8] — 2026-12-22
+
+🔎 **Sortable wiki list, Yolo switch in the chat, dashboard shows running work.**
+
+### Added
+- **Wiki / list view:** clicking "Name", "Created", "Updated" or "Tags" sorts
+  the table, a second click reverses the order. The choice is remembered.
+- **Chat / Yolo mode:** a switch right next to the attachment buttons. It shows
+  whether the mode is on and is the same one as in Settings → App, so it
+  applies to all portal chats.
+- **Dashboard:** the indicator at the top right says "Hermes is working" with
+  the source and, for chat replies, the elapsed time. Clicking it then opens
+  the chat. It covers the portal chat, cron jobs and messengers such as
+  Telegram, as far as Hermes reports them in `jobs.json` and
+  `gateway_state.json`. Terminal and desktop app sessions do not appear there.
+  The dot in the page header shows it on every page.
+- **API:** `/api/hermes/status` returns only the Hermes status.
+
+### Changed
+- **Settings / App:** the "Apply changes" bar is now a single line high.
+- **Page header:** the status dot used to load the full dashboard data
+  including the wiki on every page. It now uses the small status request and
+  pauses while the tab is in the background.
+
+### Fixed
+- **Explorer and wiki:** with an apostrophe in the name, the confirmation
+  before deleting was skipped. In the explorer the file was deleted at once.
+- **Wiki:** pages with an empty `tags:` field or a number as title caused a
+  server error. Tags given as text (`tags: a, b`) are now read.
+- **Sidebar:** titles under "Recent" are escaped correctly, and the dashboard
+  is recognised again under Home Assistant.
+
+### Removed
+- Unused code: the old skill editor dialog and unused helper functions in the
+  portal, configuration and desktop launcher.
+
+---
+
 ## [1.4.7] — 2026-12-22
 
 🧠 **Reasoning level in the chat, news and briefing with your feeds, better voice input.**

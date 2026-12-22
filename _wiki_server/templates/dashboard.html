@@ -115,6 +115,17 @@
 .status-pill.online { border-color: rgba(94,234,212,0.4); color: var(--accent-2); }
 .status-pill.idle { border-color: rgba(251,191,36,0.4); color: var(--warning); }
 .status-pill.offline { border-color: rgba(248,113,113,0.4); color: var(--danger); }
+.status-pill.working { border-color: var(--accent); color: var(--accent); }
+.status-pill.working .dot {
+    background: none;
+    border: 2px solid var(--accent);
+    border-top-color: transparent;
+    animation: status-spin 0.9s linear infinite;
+}
+.status-pill .detail { color: var(--text-dim); max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-pill .detail:empty { display: none; }
+a.status-pill { text-decoration: none; }
+@keyframes status-spin { to { transform: rotate(360deg); } }
 
 .hermes-block { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .hermes-block .label { color: var(--text-dim); font-size: 0.82em; }
@@ -378,10 +389,11 @@
         <h1 id="greeting-h1" class="page-title">—</h1>
         <div class="now page-sub" id="dashClock">—</div>
     </div>
-    <div id="hermesStatus" class="status-pill unknown" title="{{ t('dashboard.hermes_status') }}">
+    <a id="hermesStatus" class="status-pill unknown" title="{{ t('dashboard.hermes_status') }}">
         <span class="dot"></span>
         <span class="txt">{{ t('dashboard.hermes_status') }} …</span>
-    </div>
+        <span class="detail"></span>
+    </a>
 </div>
 
 <div class="dash-grid">
@@ -590,25 +602,48 @@
 
     setInterval(tick, 1000); tick();
 
-    function renderStatus(data) {
-        // Hermes-Pill
-        var pill = $('#hermesStatus');
-        var st = (data.hermes && data.hermes.state) || 'unknown';
-        pill.className = 'status-pill ' + st;
-        var _Th = (typeof window.t === 'function') ? window.t : function(k){ return k; };
-        var labels = {
-            online:  _Th('hermes.status.online'),
-            idle:    _Th('hermes.status.idle'),
-            offline: _Th('hermes.status.offline'),
-            unknown: _Th('hermes.status.unknown'),
-        };
-        pill.querySelector('.txt').textContent = labels[st] || 'Hermes';
-        if (data.hermes && data.hermes.last_activity_human) {
-            pill.title = _Th('hermes.status.last_activity') + ' ' + data.hermes.last_activity_human +
-                         ' (' + (data.hermes.source || '?') + ')';
+    // Status-Anzeige oben rechts. Daten kommen vom Header (site-header.js),
+    // der den Hermes-Status alle paar Sekunden abfragt.
+    var _work = null, _workSince = 0;
+    function fmtElapsed(secs) {
+        var h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = Math.floor(secs % 60);
+        return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+    }
+    function renderWorkDetail() {
+        var parts = [];
+        if (_work) {
+            parts = (_work.items || []).map(function(it) {
+                if (it.kind === 'chat') return window.t('hermes.work.chat');
+                if (it.kind === 'cron') return window.t('hermes.work.cron') + (it.name ? ' „' + it.name + '“' : '');
+                return window.t('hermes.work.gateway');
+            }).filter(function(p, i, all) { return all.indexOf(p) === i; });
+            if (_workSince) parts.push(fmtElapsed((Date.now() - _workSince) / 1000));
         }
-        $('#hermesActivity').textContent = (data.hermes && data.hermes.last_activity_human) || '–';
+        $('#hermesStatus .detail').textContent = parts.join(' · ');
+    }
+    function renderHermes(hermes) {
+        var pill = $('#hermesStatus');
+        var st = hermes.state || 'unknown';
+        _work = hermes.working && hermes.working.active ? hermes.working : null;
+        var elapsed = _work && _work.elapsed;
+        _workSince = elapsed != null ? Date.now() - elapsed * 1000 : 0;
+        if (_work) st = 'working';
+        pill.className = 'status-pill ' + st;
+        pill.querySelector('.txt').textContent = window.t('hermes.status.' + st);
+        renderWorkDetail();
+        pill.title = [pill.querySelector('.detail').textContent,
+            hermes.last_activity_human ? window.t('hermes.status.last_activity') + ' ' + hermes.last_activity_human +
+                ' (' + (hermes.source || '?') + ')' : ''].filter(Boolean).join('\n');
+        // Läuft eine Chat-Antwort, führt ein Klick direkt in die Session
+        var chat = _work && (_work.items || []).filter(function(it) { return it.kind === 'chat'; })[0];
+        if (chat) pill.href = window.hpUrl('/chat/') + (chat.session_id ? '#session=' + encodeURIComponent(chat.session_id) : '');
+        else pill.removeAttribute('href');
+        $('#hermesActivity').textContent = hermes.last_activity_human || '–';
+    }
+    window.addEventListener('hp:hermes-status', function(e) { renderHermes(e.detail); });
+    setInterval(function() { if (_work) renderWorkDetail(); }, 1000);
 
+    function renderStatus(data) {
         // Aufgaben-KPIs
         var a = data.aufgaben || {};
         var setEl = function(id, val) { var el = $('#'+id); if(el) el.textContent = val; };

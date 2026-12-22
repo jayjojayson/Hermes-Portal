@@ -213,7 +213,7 @@ def format_date(value):
 # Settings-Änderungen neu berechnet, damit Live-Updates möglich sind).
 WIKI_DIR = ENTITIES_DIR = CONCEPTS_DIR = REFERENCES_DIR = BLOG_DIR = None  # type: ignore
 WIKI_EXTRA_DIRS: list = []  # type: ignore
-WIKI_SCRIPTS_DIR = WIKI_SKILLS_DIR = None  # type: ignore
+WIKI_SCRIPTS_DIR = None  # type: ignore
 HERMES_SKILLS_DIR = HERMES_BUILTIN_SKILLS_DIR = HERMES_SCRIPTS_DIR = HERMES_CRON_FILE = None  # type: ignore
 
 
@@ -225,7 +225,7 @@ def _refresh_paths():
     sofort wirksam sind (Explorer, Wiki, Cronjob-File etc.).
     """
     global WIKI_DIR, ENTITIES_DIR, CONCEPTS_DIR, REFERENCES_DIR, BLOG_DIR
-    global WIKI_SCRIPTS_DIR, WIKI_SKILLS_DIR, BLOG_STATIC_DIR
+    global WIKI_SCRIPTS_DIR, BLOG_STATIC_DIR
     global HERMES_SKILLS_DIR, HERMES_BUILTIN_SKILLS_DIR, HERMES_SCRIPTS_DIR, HERMES_CRON_FILE
     global MEMORY_FILES, HERMES_LOG_CANDIDATES, SHARED_ROOT, SHARED_FOLDER, SOURCE_DIRS, CUSTOM_SKILLS_DIR
 
@@ -240,7 +240,6 @@ def _refresh_paths():
     BLOG_DIR = WIKI_DIR / "blog"
     BLOG_STATIC_DIR = BLOG_DIR
     WIKI_SCRIPTS_DIR = WIKI_DIR / "scripts"
-    WIKI_SKILLS_DIR = WIKI_DIR / "skills"
     CUSTOM_SKILLS_DIR = WIKI_DIR / "skills"
 
     HERMES_SKILLS_DIR = Path(cfg.hermes_path("skills"))
@@ -397,37 +396,6 @@ def load_hermes_tasks():
         return result
     except (json_module.JSONDecodeError, OSError, PermissionError):
         return []
-
-
-def save_hermes_tasks(jobs):
-    """Speichert die vollständige Hermes-jobs.json (nur mit bestehenden Aufgaben, keine neuen)."""
-    try:
-        client = get_client()
-        data = client.read_json(str(HERMES_CRON_FILE), default=None)
-        if not isinstance(data, dict):
-            return
-        # Aktualisiere nur bestehende Jobs
-        updated_hermes_jobs = []
-        for hj in data.get("jobs", []):
-            matched = [j for j in jobs if j.get("id") == hj.get("id") and j.get("source") == "hermes"]
-            if matched:
-                updated = matched[0]
-                # Schreibe zurück ins Hermes-Format
-                if "schedule" in updated:
-                    if isinstance(hj.get("schedule"), dict):
-                        hj["schedule"]["expr"] = updated["schedule"]
-                        hj["schedule"]["display"] = updated["schedule"]
-                    else:
-                        hj["schedule"] = updated["schedule"]
-                if "enabled" in updated:
-                    hj["enabled"] = updated["enabled"]
-                if "name" in updated:
-                    hj["name"] = updated["name"]
-            updated_hermes_jobs.append(hj)
-        data["jobs"] = updated_hermes_jobs
-        client.write_json(str(HERMES_CRON_FILE), data)
-    except Exception:
-        pass  # Fehler beim Schreiben – Hermes verwaltet seine Datei
 
 
 def _cron_field_values(field: str, lo: int, hi: int) -> set:
@@ -596,7 +564,19 @@ def parse_frontmatter(text):
                 content = parts[2].strip()
             except yaml.YAMLError:
                 meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
     return meta, content
+
+
+def _page_tags(meta) -> list:
+    """Tags einer Seite als Liste – auch bei ``tags: a, b`` oder leerem Feld."""
+    raw = meta.get("tags") or []
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    elif not isinstance(raw, (list, tuple)):
+        raw = [raw]
+    return [t for t in (str(x).lower().strip() for x in raw if x is not None) if t]
 
 
 def _concept_like_dirs():
@@ -633,10 +613,10 @@ def get_all_pages():
             pages.append({
                 "id": stem,
                 "filename": filename,
-                "title": meta.get("title", stem.replace("-", " ").title()),
+                "title": str(meta.get("title") or stem.replace("-", " ").title()),
                 "section": section_type,
                 "category_dir": category_dir,
-                "tags": [t.lower().strip() for t in meta.get("tags", [])],
+                "tags": _page_tags(meta),
                 "created": meta.get("created", ""),
                 "updated": meta.get("updated", ""),
                 "type": meta.get("type", section_type),
@@ -709,29 +689,6 @@ def wiki_home():
     entities = sorted([p for p in pages if p["section"] == "entity"], key=lambda p: p["title"].lower())
     concepts = sorted([p for p in pages if p["section"] == "concept"], key=lambda p: p["title"].lower())
 
-    def get_sort_key(updated):
-        from datetime import datetime
-        if isinstance(updated, str):
-            try:
-                return datetime.fromisoformat(updated.replace('Z', '+00:00'))
-            except:
-                return datetime.min
-        elif isinstance(updated, datetime):
-            return updated
-        else:
-            return datetime.min
-
-    recently = sorted(
-        [p for p in pages if p.get("updated")],
-        key=get_sort_key,
-        reverse=True
-    )[:10]
-
-    log_entries = []
-    log_content = get_client().read_text(str(WIKI_DIR / "log.md"))
-    if log_content:
-        log_entries = [l.strip() for l in log_content.split("\n") if l.strip().startswith("## [")][:15]
-
     # Extras als Chip-Liste für die Übersicht — pro Kategorie die Anzahl
     # der Seiten, damit der User sieht, was wo lebt. Das 2-Box-Layout
     # bleibt unangetastet (extras zählen visuell zur Konzepte-Box).
@@ -742,9 +699,7 @@ def wiki_home():
 
     return render_template("index.html",
         entities=entities, concepts=concepts, tags=tags,
-        recently=recently, log_entries=log_entries,
-        extra_categories=extras_summary,
-        total_pages=len(pages))
+        extra_categories=extras_summary)
 
 
 @app.route("/entity/<page_id>")
@@ -770,7 +725,7 @@ def show_page(page_id):
     return render_template("page.html",
         title=meta.get("title", page_id.replace("-", " ").title()),
         section=section, page_id=page_id, html_content=html_content,
-        tags=[t.lower() for t in meta.get("tags", [])],
+        tags=_page_tags(meta),
         created=meta.get("created", ""),
         updated=meta.get("updated", ""),
         filename=md_file.name)
@@ -1687,13 +1642,6 @@ def _hermes_log_path():
     return Path(candidate) if candidate else None
 
 
-def _tail_lines(path, n: int = 200):
-    """Liest die letzten n Zeilen einer Datei (via hermes_client – ssh-fähig)."""
-    if not path:
-        return []
-    return get_client().tail(str(path), n)
-
-
 def vm_now() -> datetime:
     """Aktuelle naive Wall-Clock-Zeit der VM (offset-korrigiert).
 
@@ -1741,10 +1689,68 @@ def _format_relative(iso_str):
         return ""
 
 
+# So lange gilt ein Lebenszeichen von Hermes als aktuell. Cronjobs erneuern
+# ihre Markierung jede Minute (Hermes selbst nutzt dafür 5 Minuten).
+_CRON_CLAIM_SEC = 300
+_GATEWAY_STATE_SEC = 600
+
+
+def _age_seconds(iso) -> float:
+    """Alter eines ISO-Zeitstempels vom Agent-Host in Sekunden (``inf`` = unbekannt)."""
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return float("inf")
+    if dt.tzinfo is not None:
+        return datetime.now(dt.tzinfo).timestamp() - dt.timestamp()
+    return (vm_now() - dt).total_seconds()
+
+
+def get_hermes_work(cron_data=None) -> dict:
+    """Woran Hermes gerade arbeitet.
+
+    * ``chat``    – laufende Antworten aus dem Portal-Chat
+    * ``cron``    – Cronjobs mit frischer Lauf-Markierung in ``jobs.json``
+    * ``gateway`` – Telegram, Discord usw. laut ``gateway_state.json``
+
+    Sitzungen im Terminal oder in der Desktop-App melden sich dort nicht.
+    """
+    items = []
+    for j in _hchat.running_jobs():
+        sid = j.get("session_id")
+        if not sid:  # neue Session: get_job ermittelt die ID, sobald Hermes sie angelegt hat
+            job = _hchat.get_job(j.get("job_id"))
+            sid = job.session_id if job else None
+        items.append({"kind": "chat", "session_id": sid, "elapsed": j.get("elapsed")})
+    elapsed = max((i["elapsed"] or 0 for i in items), default=None)
+
+    cron_running = 0
+    jobs = cron_data.get("jobs") if isinstance(cron_data, dict) else None
+    for j in jobs or []:
+        claims = [j.get("fire_claim"), j.get("run_claim")]
+        if any(isinstance(c, dict) and c.get("at") and _age_seconds(c["at"]) < _CRON_CLAIM_SEC for c in claims):
+            cron_running += 1
+            items.append({"kind": "cron", "name": str(j.get("name") or "")})
+
+    gw = get_client().read_json(cfg.hermes_path("gateway_state.json"), default=None)
+    if isinstance(gw, dict) and gw.get("gateway_state") in ("running", "degraded", "draining") \
+            and _age_seconds(gw.get("updated_at")) < _GATEWAY_STATE_SEC:
+        try:
+            active = int(gw.get("active_agents") or 0)
+        except (TypeError, ValueError):
+            active = 0
+        # Hermes zählt laufende Cronjobs in ``active_agents`` mit
+        if active > cron_running:
+            items.append({"kind": "gateway", "count": active - cron_running})
+
+    return {"active": bool(items), "elapsed": elapsed, "items": items}
+
+
 def get_hermes_status():
     """Status des Hermes-Agents auf Basis der jüngsten Cron-Aktivität und Log-Mtime."""
     last_activity = None
     last_source = None
+    data = None
 
     # 1) Hermes Cron jobs.json (via hermes_client)
     try:
@@ -1795,6 +1801,7 @@ def get_hermes_status():
         "last_activity_human": _format_relative(last_activity) if last_activity else "—",
         "source": last_source,
         "log_path": str(log_path) if log_path else None,
+        "working": get_hermes_work(data),
     }
 
 
@@ -2407,6 +2414,12 @@ def api_dashboard_status():
     })
 
 
+@app.route("/api/hermes/status")
+def api_hermes_status():
+    """Nur der Hermes-Status. Wird von jeder Seite regelmäßig abgefragt."""
+    return jsonify(get_hermes_status())
+
+
 # ---- Activity-Feed (Hermes-Log) -------------------------------------
 
 @app.route("/activity/")
@@ -2759,10 +2772,6 @@ def blog_static(filename):
 # SHARED_ROOT ist in _refresh_paths() definiert.
 # --------------------------------------------------------------------
 
-PREVIEWABLE_TEXT = {
-    ".md", ".txt", ".log", ".yaml", ".yml", ".json", ".py", ".sh", ".html",
-    ".css", ".js", ".ini", ".cfg", ".conf", ".xml", ".csv", ".tsv",
-}
 PREVIEWABLE_IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 
 # --------------------------------------------------------------------

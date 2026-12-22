@@ -78,6 +78,26 @@
     font-family: var(--mono);
     border-bottom: 1px solid var(--border);
 }
+/* Sortierbare Tabellenköpfe */
+.sort-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.sort-btn:hover,
+th[aria-sort] .sort-btn { color: var(--accent); }
+.sort-btn::after { content: '↕'; margin-left: 6px; opacity: 0.4; }
+th[aria-sort] .sort-btn::after { opacity: 1; }
+th[aria-sort="ascending"] .sort-btn::after { content: '↑'; }
+th[aria-sort="descending"] .sort-btn::after { content: '↓'; }
+
 .entity-list td,
 .concept-list td {
     padding: 0.7rem 1rem;
@@ -423,7 +443,7 @@ function wikiImport(ev) {
         <div class="card-actions">
             <a href="/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-primary">Lesen</a>
             <a href="/edit/{{ entity.section }}/{{ entity.id | urlencode }}" class="btn btn-sm">Bearbeiten</a>
-            <a href="/delete/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Möchtest du „{{ entity.title }}" wirklich löschen?')">🗑️</a>
+            <a href="/delete/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-danger" onclick="return confirm({{ ('Möchtest du „' ~ entity.title ~ '“ wirklich löschen?')|tojson|forceescape }})">🗑️</a>
         </div>
     </div>
     {% endfor %}
@@ -434,16 +454,17 @@ function wikiImport(ev) {
     <thead>
         <tr>
             <th style="width:40px;"></th>
-            <th>Name</th>
-            <th style="width:150px;">Erstellt</th>
-            <th style="width:150px;">Aktualisiert</th>
-            <th>Tags</th>
+            <th data-sort="name"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Name</button></th>
+            <th style="width:150px;" data-sort="created"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Erstellt</button></th>
+            <th style="width:150px;" data-sort="updated"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Aktualisiert</button></th>
+            <th data-sort="tags"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Tags</button></th>
             <th style="width:170px;"></th>
         </tr>
     </thead>
     <tbody>
         {% for entity in entities %}
-        <tr>
+        <tr data-name="{{ entity.title }}" data-created="{{ entity.created or '' }}"
+            data-updated="{{ entity.updated or '' }}" data-tags="{{ entity.tags|join(', ') }}">
             <td class="icon">📦</td>
             <td class="name"><a href="/{{ entity.section }}/{{ entity.id | urlencode }}">{{ entity.title }}</a></td>
             <td class="meta">{{ entity.created | format_date }}</td>
@@ -456,7 +477,7 @@ function wikiImport(ev) {
             <td class="actions">
                 <a href="/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-primary">Lesen</a>
                 <a href="/edit/{{ entity.section }}/{{ entity.id | urlencode }}" class="btn btn-sm">Bearbeiten</a>
-                <a href="/delete/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Möchtest du „{{ entity.title }}" wirklich löschen?')">🗑️</a>
+                <a href="/delete/{{ entity.section }}/{{ entity.id }}" class="btn btn-sm btn-danger" onclick="return confirm({{ ('Möchtest du „' ~ entity.title ~ '“ wirklich löschen?')|tojson|forceescape }})">🗑️</a>
             </td>
         </tr>
         {% endfor %}
@@ -487,7 +508,7 @@ function wikiImport(ev) {
         <div class="card-actions">
             <a href="/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-primary">Lesen</a>
             <a href="/edit/{{ concept.section }}/{{ concept.id | urlencode }}" class="btn btn-sm">Bearbeiten</a>
-            <a href="/delete/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Möchtest du „{{ concept.title }}" wirklich löschen?')">🗑️</a>
+            <a href="/delete/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-danger" onclick="return confirm({{ ('Möchtest du „' ~ concept.title ~ '“ wirklich löschen?')|tojson|forceescape }})">🗑️</a>
         </div>
     </div>
     {% endfor %}
@@ -498,16 +519,17 @@ function wikiImport(ev) {
     <thead>
         <tr>
             <th style="width:40px;"></th>
-            <th>Name</th>
-            <th style="width:150px;">Erstellt</th>
-            <th style="width:150px;">Aktualisiert</th>
-            <th>Tags</th>
+            <th data-sort="name"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Name</button></th>
+            <th style="width:150px;" data-sort="created"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Erstellt</button></th>
+            <th style="width:150px;" data-sort="updated"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Aktualisiert</button></th>
+            <th data-sort="tags"><button type="button" class="sort-btn" title="{{ t('wiki.sort_hint') }}">Tags</button></th>
             <th style="width:170px;"></th>
         </tr>
     </thead>
     <tbody>
         {% for concept in concepts %}
-        <tr>
+        <tr data-name="{{ concept.title }}" data-created="{{ concept.created or '' }}"
+            data-updated="{{ concept.updated or '' }}" data-tags="{{ concept.tags|join(', ') }}">
             <td class="icon">💡</td>
             <td class="name"><a href="/{{ concept.section }}/{{ concept.id | urlencode }}">{{ concept.title }}</a></td>
             <td class="meta">{{ concept.created | format_date }}</td>
@@ -520,7 +542,7 @@ function wikiImport(ev) {
             <td class="actions">
                 <a href="/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-primary">Lesen</a>
                 <a href="/edit/{{ concept.section }}/{{ concept.id | urlencode }}" class="btn btn-sm">Bearbeiten</a>
-                <a href="/delete/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Möchtest du „{{ concept.title }}" wirklich löschen?')">🗑️</a>
+                <a href="/delete/{{ concept.section }}/{{ concept.id }}" class="btn btn-sm btn-danger" onclick="return confirm({{ ('Möchtest du „' ~ concept.title ~ '“ wirklich löschen?')|tojson|forceescape }})">🗑️</a>
             </td>
         </tr>
         {% endfor %}
@@ -559,6 +581,67 @@ function wikiImport(ev) {
     // Toggle-Buttons
     btnGrid.addEventListener('click', function() { applyView('grid'); });
     btnList.addEventListener('click', function() { applyView('list'); });
+})();
+
+// Listenansicht: Klick auf einen Tabellenkopf sortiert, ein zweiter Klick dreht um.
+// Die Auswahl wird je Tabelle gemerkt.
+(function() {
+    var STORAGE_KEY = 'wiki_list_sort';
+    var KEYS = ['name', 'created', 'updated', 'tags'];
+    var collator = new Intl.Collator(window.HP_LANG || 'de', { numeric: true, sensitivity: 'base' });
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (e) {}
+
+    // „01.05.2026 14:30“ und „2026-05-01T14:30“ auf dieselbe sortierbare Form bringen
+    function dateKey(raw) {
+        var m = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(.*)$/);
+        if (m) raw = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') + m[4];
+        return raw.replace('T', ' ').trim();
+    }
+
+    document.querySelectorAll('table.list-view').forEach(function(table) {
+        var tableKey = table.classList.contains('entity-list') ? 'entity' : 'concept';
+        var tbody = table.tBodies[0];
+        var rows = Array.from(tbody.rows);
+        var current = null;
+
+        function value(row, key) {
+            var raw = (row.getAttribute('data-' + key) || '').trim();
+            return key === 'created' || key === 'updated' ? dateKey(raw) : raw;
+        }
+        function sortBy(key, dir) {
+            var sign = dir === 'desc' ? -1 : 1;
+            rows.slice().sort(function(a, b) {
+                var x = value(a, key), y = value(b, key);
+                if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);   // leere Werte immer ans Ende
+                return sign * collator.compare(x, y);
+            }).forEach(function(row) { tbody.appendChild(row); });
+            table.querySelectorAll('th[data-sort]').forEach(function(th) {
+                if (th.getAttribute('data-sort') === key) {
+                    th.setAttribute('aria-sort', dir === 'desc' ? 'descending' : 'ascending');
+                } else {
+                    th.removeAttribute('aria-sort');
+                }
+            });
+            current = { key: key, dir: dir };
+        }
+
+        table.querySelectorAll('th[data-sort]').forEach(function(th) {
+            th.querySelector('.sort-btn').addEventListener('click', function() {
+                var key = th.getAttribute('data-sort');
+                // Datum beginnt mit dem neuesten Eintrag, Text mit A
+                var dir = key === 'created' || key === 'updated' ? 'desc' : 'asc';
+                if (current && current.key === key) dir = current.dir === 'asc' ? 'desc' : 'asc';
+                sortBy(key, dir);
+                saved[tableKey] = current;
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (e) {}
+            });
+        });
+
+        var start = saved[tableKey];
+        if (start && KEYS.indexOf(start.key) >= 0) sortBy(start.key, start.dir);
+        else sortBy('name', 'asc');
+    });
 })();
 </script>
 {% endblock %}

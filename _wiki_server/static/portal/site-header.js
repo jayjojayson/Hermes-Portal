@@ -64,6 +64,11 @@
     // HA-Ingress-Prefix (leerer String, wenn standalone)
     var INGRESS = (typeof window !== 'undefined' && window.HP_INGRESS_PATH) || '';
     function withPrefix(p) { return INGRESS + p; }
+    function esc(s) {
+        return String(s).replace(/[&<>"']/g, function(c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+    }
 
     // Filter + Ingress-Prefix + i18n-Label-Lookup anwenden.
     // Respektiert window.HP_NAV_HIDE = { news: true, briefing: true }
@@ -80,8 +85,6 @@
             return { key: item.key, label: label, icon: item.icon, href: withPrefix(item.href) };
         });
     }
-    // Legacy-Alias für Stellen, die NAV als Top-Level-Konstante nutzten
-    var NAV = NAV_ALL;
 
     // Wiki-only pages (for sidebar etc.)
     var WIKI_PAGES = { wiki: 1, 'wiki-page': 1, 'wiki-edit': 1, 'wiki-new': 1, 'wiki-search': 1, 'wiki-tags': 1 };
@@ -162,8 +165,8 @@
         } else {
             recentHtml = recent.map(function(r) {
                 var label = (r.title || r.path).slice(0, 32);
-                return '<a class="sb-recent" href="' + r.path + '" title="' + (r.title || '').replace(/"/g, '&quot;') + '">' +
-                           label +
+                return '<a class="sb-recent" href="' + esc(withPrefix(r.path)) + '" title="' + esc(r.title || '') + '">' +
+                           esc(label) +
                        '</a>';
             }).join('');
         }
@@ -194,7 +197,9 @@
     var SIDEBAR_KEY_OT = 'wiki_sidebar_ot_v2';
 
     function isDashboardPage() {
+        // Unter HA-Ingress liegt der Prefix vor dem eigentlichen Pfad
         var p = location.pathname;
+        if (INGRESS && p.indexOf(INGRESS) === 0) p = p.slice(INGRESS.length);
         return p === '/' || p === '';
     }
 
@@ -212,11 +217,6 @@
         } catch (e) {}
     }
 
-    function sidebarDefault() {
-        // Dashboard = open, everything else = closed
-        return isDashboardPage() ? 'open' : 'closed';
-    }
-
     function toggleSidebar() {
         var sb = document.getElementById('site-sidebar');
         if (!sb) return;
@@ -231,7 +231,7 @@
         // Update button icon
         var btn = document.getElementById('sidebar-toggle');
         if (btn) {
-            btn.innerHTML = !isCollapsed ? '◀' : '▶';
+            btn.innerHTML = !isCollapsed ? '▶' : '◀';
         }
 
         // Show/hide floating open-button (replaces hover-strip in v1.1.8
@@ -453,33 +453,42 @@
     }
 
     // ---- Hermes-Status für Live-Dot ----------------------------------
-    var HERMES_STATUS_STATES = ['online', 'idle', 'offline', 'unknown'];
-    function applyHermesStatus(state) {
+    // Einzige Abfrage des Hermes-Status im Portal. Das Dashboard hört auf das
+    // Ereignis „hp:hermes-status“, statt selbst noch einmal zu fragen.
+    var HERMES_STATUS_STATES = ['online', 'idle', 'offline', 'unknown', 'working'];
+    var HERMES_POLL_MS = 10000;
+    function applyHermesStatus(hermes) {
+        var working = !!(hermes.working && hermes.working.active);
+        var state = working ? 'working' : hermes.state;
         if (HERMES_STATUS_STATES.indexOf(state) < 0) state = 'unknown';
         var dot = document.querySelector('.site-header .live-dot');
-        if (!dot) return;
-        HERMES_STATUS_STATES.forEach(function(s) { dot.classList.remove('status-' + s); });
-        dot.classList.add('status-' + state);
-        dot.title = 'Hermes: ' + state;
+        if (dot) {
+            HERMES_STATUS_STATES.forEach(function(s) { dot.classList.remove('status-' + s); });
+            dot.classList.add('status-' + state);
+            dot.title = (typeof window.t === 'function') ? window.t('hermes.status.' + state) : 'Hermes: ' + state;
+        }
+        window.dispatchEvent(new CustomEvent('hp:hermes-status', { detail: hermes }));
     }
+    var _hermesPolling = false;
     function pollHermesStatus() {
-        fetch(withPrefix('/api/dashboard/status'), { cache: 'no-store' })
+        if (_hermesPolling || document.hidden) return;
+        _hermesPolling = true;
+        fetch(withPrefix('/api/hermes/status'), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
+            .catch(function() { return null; })
             .then(function(d) {
-                if (!d) return applyHermesStatus('unknown');
-                applyHermesStatus((d.hermes || {}).state || 'unknown');
-            })
-            .catch(function() { applyHermesStatus('unknown'); });
+                _hermesPolling = false;
+                applyHermesStatus(d || { state: 'unknown' });
+            });
     }
     var _hermesStatusInterval = null;
     function startHermesStatusPolling() {
-        // Initial bewusst grau, bis erste Antwort kommt
-        applyHermesStatus('unknown');
+        if (_hermesStatusInterval) return;
         // Erste Abfrage kurz verzögert, damit andere Page-Loads nicht behindert werden
-        setTimeout(pollHermesStatus, 600);
-        if (_hermesStatusInterval) clearInterval(_hermesStatusInterval);
-        // alle 30s neu pollen — selbe Frequenz wie Dashboard
-        _hermesStatusInterval = setInterval(pollHermesStatus, 30000);
+        setTimeout(pollHermesStatus, 300);
+        _hermesStatusInterval = setInterval(pollHermesStatus, HERMES_POLL_MS);
+        // Im Hintergrund wird nicht abgefragt, beim Zurückkehren sofort
+        document.addEventListener('visibilitychange', pollHermesStatus);
     }
 
     if (document.readyState === 'loading') {
