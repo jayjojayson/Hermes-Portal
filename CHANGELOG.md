@@ -16,6 +16,42 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.9] — 2026-12-22
+
+📡 **Live-Antworten im Chat, Kanban-Seite, MCP-Server im Portal pflegen, automatische Tests.**
+
+Die Anregung zu diesen vier Punkten kam aus dem Fork von
+[BWC4WIFE](https://github.com/BWC4WIFE/Hermes-Portal). Danke dafür! Der Code ist neu
+geschrieben und auf den aktuellen Stand zugeschnitten.
+
+### Added
+- **Chat / Live-Antworten:** Text, Gedankengang und Tool-Aufrufe erscheinen, während
+  Hermes arbeitet. Möchte Hermes einen Befehl ausführen oder etwas wissen, erscheint
+  die Rückfrage mit Knöpfen im Chat. Bisher wurden solche Befehle abgelehnt.
+  Funktioniert lokal und über SSH, ohne zusätzlichen Port. Das Portal erkennt selbst,
+  was die Hermes-Version kann, und nutzt sonst den bisherigen Weg.
+- **Einstellungen / App:** „Antworten live anzeigen“ zum Abschalten, dazu „Prüfen“ mit
+  Angabe des benutzten Wegs.
+- **Kanban:** Neue Seite für das Aufgaben-Board von Hermes. Karten und Boards anlegen,
+  Karten zuweisen, kommentieren, anhalten, fortsetzen, erledigen und archivieren;
+  Ergebnis, Läufe und Protokoll ansehen. Im Menü ausblendbar.
+- **Einstellungen / MCP:** MCP-Server von Hermes anlegen, bearbeiten, an- und
+  ausschalten, testen und löschen, mit Vorlage für Home Assistant. Tokens landen in
+  Hermes' `.env` und werden nie angezeigt. Kommentare in `config.yaml` bleiben
+  erhalten, die vorige Fassung liegt als `config.yaml.portal-bak` daneben.
+- **Tests:** Automatische Tests für Chat, Kanban, MCP, Übersetzungen und Pakete
+  (`python -m pytest`). Sie laufen auf GitHub bei jedem Push auf `main` und prüfen auch,
+  ob das Add-on alle Module enthält.
+- **API:** `/api/chat/live`, `/api/chat/jobs/<id>/answer`, `/api/kanban…`, `/api/mcp…`.
+
+### Changed
+- **Chat:** Hinweise des Portals (zum Beispiel „Antwort abgebrochen“) bleiben an der
+  Stelle, an der sie entstanden sind, statt immer ans Ende zu rutschen.
+- **Yolo-Modus:** Der Hinweistext in den Einstellungen beschreibt jetzt, was ohne Yolo
+  passiert.
+
+---
+
 ## [1.4.8] — 2026-12-22
 
 🔎 **Wiki-Liste sortieren, Yolo-Schalter im Chat, Dashboard zeigt laufende Arbeit.**

@@ -10,6 +10,7 @@
   "show_news": true,
   "show_briefing": true,
   "show_aufgaben": true,
+  "show_kanban": true,
 
   "language": "en",
 

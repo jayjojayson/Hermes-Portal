@@ -30,6 +30,18 @@ In der Portal-UI unter Settings → App den Pfad `/data/.ssh/id_ed25519` eintrag
 Lege den Key in deinem HA `/addon_configs/<slug>/ssh/` ab, dann ist er im Container unter
 `/data/.ssh/` verfügbar (Volume-Mapping ist im `config.yaml` voreingestellt).
 
+## Live-Antworten, Kanban und MCP-Server
+
+- **Chat:** Antworten, Tool-Aufrufe und Rückfragen erscheinen live. Es muss dafür kein Port
+  geöffnet werden, im SSH-Modus läuft alles durch die SSH-Verbindung. Ob deine Hermes-Version
+  das kann, zeigt `⚙️ Settings → 🛰️ App → Antworten live anzeigen → 🔍 Prüfen`.
+- **Kanban:** zeigt das Aufgaben-Board von Hermes. Zugewiesene Karten in „Bereit“ arbeitet
+  Hermes selbstständig ab.
+- **Home Assistant als MCP-Server:** In Home Assistant die Integration *Model Context Protocol
+  Server* hinzufügen und ein langlebiges Zugriffstoken erstellen. Im Portal unter
+  `⚙️ Settings → 🔌 MCP` auf **Home Assistant hinzufügen** klicken, die Adresse
+  `http://<ha-ip>:8123/api/mcp` und den Token eintragen, speichern und testen.
+
 ## Mikrofon im Chat
 
 Browser erlauben das Mikrofon nur über **HTTPS** oder auf `localhost`. Öffnest du Home

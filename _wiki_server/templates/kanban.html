@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block title %}{{ t('kanban.title') }} — Hermes Portal{% endblock %}
+{% block page_key %}kanban{% endblock %}
+
+{% block extra_head %}
+<style>
+.kb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 1rem; }
+.kb input, .kb textarea, .kb select {
+    padding: 0.5rem 0.7rem; border: 1px solid var(--border-color, #2a2e38); border-radius: 6px;
+    background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 0.92rem; box-sizing: border-box;
+}
+.kb select { width: auto; max-width: 100%; }
+.kb textarea { width: 100%; min-height: 70px; resize: vertical; }
+.kb-form {
+    background: var(--bg-secondary); border: 1px solid var(--border-color, #2a2e38); border-radius: 10px;
+    padding: 1rem; margin-bottom: 1rem; display: grid; gap: 8px;
+}
+.kb-form[hidden] { display: none; }
+.kb-bar[hidden] { display: none; }
+.kb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kb-row > input[type=text] { flex: 1 1 220px; }
+.kb-form label { font-size: 0.88rem; color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; }
+.kb-cols { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
+.kb-col {
+    flex: 1 0 230px; max-width: 340px; background: var(--bg-secondary); border: 1px solid var(--border-color, #2a2e38);
+    border-radius: 10px; padding: 10px;
+}
+.kb-col h2 { font-size: 0.92rem; margin: 0 0 8px; display: flex; justify-content: space-between; color: var(--text-secondary); }
+.kb-col[data-status=running] h2 { color: var(--accent, #5cc8ff); }
+.kb-col[data-status=blocked] h2 { color: var(--warning-color, #f59e0b); }
+.kb-card {
+    display: block; width: 100%; text-align: left; font: inherit; color: var(--text-primary); cursor: pointer;
+    background: var(--bg-primary); border: 1px solid var(--border-color, #2a2e38); border-radius: 8px;
+    padding: 9px 10px; margin-bottom: 8px;
+}
+.kb-card:hover, .kb-card:focus-visible { border-color: var(--accent, #5cc8ff); }
+.kb-card strong { display: block; font-size: 0.92rem; overflow-wrap: anywhere; }
+.kb-card small { color: var(--text-secondary); font-size: 0.78rem; overflow-wrap: anywhere; }
+.kb-tag { background: rgba(99,102,241,0.15); color: var(--accent, #5cc8ff); padding: 1px 8px; border-radius: 999px; font-size: 0.76rem; }
+.kb-empty { color: var(--text-secondary); font-size: 0.82rem; text-align: center; padding: 10px 0; }
+.kb-msg { padding: 1rem; border-radius: 8px; border: 1px dashed var(--border-color, #2a2e38); color: var(--text-secondary); margin-bottom: 1rem; }
+.kb-msg[hidden] { display: none; }
+.kb-shade { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 900; display: none; }
+.kb-shade.open { display: block; }
+.kb-panel {
+    position: absolute; right: 0; top: 0; bottom: 0; width: min(560px, 100%); overflow-y: auto; box-sizing: border-box;
+    background: var(--bg-secondary); border-left: 1px solid var(--border-color, #2a2e38); padding: 18px; overscroll-behavior: contain;
+}
+.kb-panel h2 { margin: 0 0 6px; font-size: 1.15rem; overflow-wrap: anywhere; }
+.kb-panel h3 { margin: 18px 0 6px; font-size: 0.92rem; color: var(--text-secondary); }
+.kb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; background: var(--bg-primary); padding: 10px; border-radius: 6px; }
+.kb-panel pre.kb-text { max-height: 320px; overflow: auto; font-size: 0.78rem; }
+.kb-err { color: #ef4444; font-size: 0.88rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="kb">
+    <div class="page-head">
+        <div class="page-head-main">
+            <h1 class="page-title">{{ t('kanban.title') }} <span class="accent">{</span> board <span class="accent">}</span></h1>
+            <div class="page-sub"><span>{{ t('kanban.subtitle') }}</span></div>
+        </div>
+    </div>
+
+    <div class="kb-bar" id="kb-bar" hidden>
+        <select id="kb-board" aria-label="{{ t('kanban.board') }}"></select>
+        <button class="btn btn-primary" id="kb-new">➕ {{ t('kanban.new_task') }}</button>
+        <button class="btn btn-secondary" id="kb-new-board">🗂️ {{ t('kanban.new_board') }}</button>
+        <button class="btn btn-secondary" id="kb-reload">🔄 {{ t('kanban.refresh') }}</button>
+    </div>
+
+    <form class="kb-form" id="kb-form" hidden>
+        <input type="text" id="kb-title" maxlength="300" placeholder="{{ t('kanban.field.title') }}" aria-label="{{ t('kanban.field.title') }}">
+        <textarea id="kb-body" placeholder="{{ t('kanban.field.body') }}" aria-label="{{ t('kanban.field.body') }}"></textarea>
+        <div class="kb-row">
+            <label>{{ t('kanban.field.assignee') }} <select id="kb-assignee"></select></label>
+            <label><input type="checkbox" id="kb-triage" checked> {{ t('kanban.triage_first') }}</label>
+        </div>
+        <div class="kb-row">
+            <button class="btn btn-primary" type="submit">{{ t('kanban.create') }}</button>
+            <button class="btn btn-secondary" type="button" data-close="kb-form">{{ t('kanban.cancel') }}</button>
+            <span class="kb-err"></span>
+        </div>
+    </form>
+
+    <form class="kb-form" id="kb-board-form" hidden>
+        <div class="kb-row">
+            <input type="text" id="kb-board-slug" maxlength="64" placeholder="{{ t('kanban.board_slug') }}" aria-label="{{ t('kanban.board_slug') }}">
+            <input type="text" id="kb-board-name" maxlength="80" placeholder="{{ t('kanban.board_name') }}" aria-label="{{ t('kanban.board_name') }}">
+        </div>
+        <div class="kb-row">
+            <button class="btn btn-primary" type="submit">{{ t('kanban.create') }}</button>
+            <button class="btn btn-secondary" type="button" data-close="kb-board-form">{{ t('kanban.cancel') }}</button>
+            <span class="kb-err"></span>
+        </div>
+    </form>
+
+    <div class="kb-msg" id="kb-msg">{{ t('kanban.loading') }}</div>
+    <div class="kb-cols" id="kb-cols"></div>
+
+    <div class="kb-shade" id="kb-shade">
+        <div class="kb-panel" id="kb-panel" role="dialog" aria-modal="true" tabindex="-1"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script>
+(function () {
+    var T = window.t, $ = function (id) { return document.getElementById(id); };
+    var data = null, board = '', openTask = null, busy = false, lastFull = 0;
+    // Diese Spalten sind immer da, die übrigen nur, wenn etwas darin liegt
+    var ALWAYS = ['triage', 'ready', 'running', 'blocked', 'done'];
+    try { board = localStorage.getItem('hp_kanban_board') || ''; } catch (e) { /* privat */ }
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+    function api(url, body) {
+        var opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' };
+        return fetch(url, opts).then(function (r) {
+            return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }).then(function (d) {
+                if (!r.ok || d.error) { var e = new Error(d.error || ('HTTP ' + r.status)); e.code = d.code; throw e; }
+                return d;
+            });
+        });
+    }
+    function q() { return '?board=' + encodeURIComponent(board); }
+    function when(ts) { return ts ? new Date(ts * 1000).toLocaleString(window.HP_LANG, { dateStyle: 'short', timeStyle: 'short' }) : ''; }
+    function message(text) { $('kb-msg').hidden = !text; $('kb-msg').textContent = text || ''; }
+
+    function load(force) {
+        if (busy) return Promise.resolve();
+        busy = true;
+        var full = force || !data || Date.now() - lastFull > 60000;
+        var url = '/api/kanban' + q();
+        if (!full) url += '&sig=' + encodeURIComponent(data.sig) + '&db=' + encodeURIComponent(data.db_path);
+        return api(url).then(function (d) {
+            if (d.unchanged) return;
+            lastFull = Date.now();
+            data = d;
+            board = d.board;
+            message('');
+            $('kb-bar').hidden = false;
+            render();
+        }).catch(function (e) {
+            message(e.code === 'unsupported' ? T('kanban.unsupported') : '⚠️ ' + e.message);
+            if (!data) $('kb-bar').hidden = true;
+        }).then(function () { busy = false; });
+    }
+
+    function render() {
+        var sel = $('kb-board');
+        sel.innerHTML = '';
+        data.boards.forEach(function (b) {
+            var o = el('option', '', (b.icon ? b.icon + ' ' : '') + (b.name || b.slug));
+            o.value = b.slug;
+            o.selected = b.slug === board;
+            sel.appendChild(o);
+        });
+        var cols = $('kb-cols'), left = cols.scrollLeft;
+        cols.innerHTML = '';
+        data.statuses.forEach(function (st) {
+            var tasks = data.tasks.filter(function (t) { return t.status === st; });
+            if (!tasks.length && ALWAYS.indexOf(st) < 0) return;
+            tasks.sort(st === 'done'
+                ? function (a, b) { return (b.completed_at || 0) - (a.completed_at || 0); }
+                : function (a, b) { return (b.priority || 0) - (a.priority || 0) || (a.created_at || 0) - (b.created_at || 0); });
+            var col = el('section', 'kb-col');
+            col.dataset.status = st;
+            var h = el('h2', '', T('kanban.status.' + st));
+            h.appendChild(el('span', '', tasks.length));
+            col.appendChild(h);
+            if (!tasks.length) col.appendChild(el('div', 'kb-empty', T('kanban.empty')));
+            tasks.forEach(function (t) {
+                var c = el('button', 'kb-card');
+                c.type = 'button';
+                c.appendChild(el('strong', '', t.title));
+                if (t.preview) c.appendChild(el('small', '', t.preview));
+                var foot = el('div');
+                foot.style.marginTop = '4px';
+                if (t.assignee) foot.appendChild(el('span', 'kb-tag', t.assignee));
+                foot.appendChild(el('small', '', ' ' + when(t.completed_at || t.started_at || t.created_at)));
+                c.appendChild(foot);
+                c.onclick = function () { show(t.id); };
+                col.appendChild(c);
+            });
+            cols.appendChild(col);
+        });
+        cols.scrollLeft = left;
+    }
+
+    function fillAssignees(select, current) {
+        return api('/api/kanban/assignees' + q()).then(function (d) {
+            select.innerHTML = '';
+            var names = d.assignees.slice();
+            if (current && names.indexOf(current) < 0) names.push(current);
+            [''].concat(names).forEach(function (n) {
+                var o = el('option', '', n || T('kanban.unassigned'));
+                o.value = n;
+                o.selected = n === (current || '');
+                select.appendChild(o);
+            });
+        }).catch(function () { /* Feld bleibt leer */ });
+    }
+
+    function closePanel() { openTask = null; $('kb-shade').classList.remove('open'); $('kb-panel').innerHTML = ''; }
+
+    function show(id) {
+        openTask = id;
+        var p = $('kb-panel');
+        p.textContent = T('kanban.loading');
+        $('kb-shade').classList.add('open');
+        p.focus();
+        return api('/api/kanban/tasks/' + encodeURIComponent(id) + q()).then(function (d) {
+            if (openTask === id) renderPanel(d);
+        }).catch(function (e) {
+            if (openTask !== id) return;
+            p.textContent = '⚠️ ' + e.message + ' ';
+            var b = el('button', 'btn btn-secondary', T('kanban.close'));
+            b.onclick = closePanel;
+            p.appendChild(b);
+        });
+    }
+
+    function renderPanel(d) {
+        var p = $('kb-panel'), t = d.task, url = '/api/kanban/tasks/' + encodeURIComponent(t.id);
+        p.innerHTML = '';
+        var close = el('button', 'btn btn-secondary btn-sm', '✕ ' + T('kanban.close'));
+        close.style.cssFloat = 'right';
+        close.onclick = closePanel;
+        p.appendChild(close);
+        p.appendChild(el('h2', '', t.title));
+        var meta = el('div', 'kb-row');
+        meta.appendChild(el('span', 'kb-tag', T('kanban.status.' + t.status)));
+        meta.appendChild(el('small', '', T('kanban.created') + ' ' + when(t.created_at) + (t.created_by ? ' · ' + t.created_by : '') + ' · ' + t.id));
+        p.appendChild(meta);
+        var err = el('div', 'kb-err');
+
+        function post(path, body, btn) {
+            err.textContent = '';
+            p.querySelectorAll('button,select').forEach(function (b) { if (b !== close) b.disabled = true; });
+            if (body.action === 'specify') btn.textContent = '⏳ ' + T('kanban.specify_running');
+            return api(url + path, Object.assign({ board: board }, body)).then(function () {
+                load(true);
+                if (body.action === 'archive') closePanel(); else if (openTask === t.id) return show(t.id);
+            }).catch(function (e) {
+                p.querySelectorAll('button,select').forEach(function (b) { b.disabled = false; });
+                if (body.action) btn.textContent = T('kanban.action.' + body.action);
+                err.textContent = '⚠️ ' + e.message;
+                load(true);
+            });
+        }
+
+        var assignRow = el('label', '', T('kanban.field.assignee') + ' ');
+        assignRow.style.cssText = 'display:block;margin:10px 0;font-size:0.88rem;color:var(--text-secondary)';
+        var sel = el('select');
+        assignRow.appendChild(sel);
+        p.appendChild(assignRow);
+        fillAssignees(sel, t.assignee);
+        sel.disabled = t.status === 'running';
+        sel.onchange = function () { post('/assign', { assignee: sel.value }, sel); };
+
+        p.appendChild(el('div', 'kb-text', t.body || T('kanban.no_body')));
+
+        if (t.actions.length) {
+            var note = null;
+            if (t.actions.some(function (a) { return ['complete', 'block', 'reopen'].indexOf(a) >= 0; })) {
+                note = el('input');
+                note.type = 'text';
+                note.placeholder = T('kanban.note');
+                note.style.cssText = 'width:100%;margin-top:12px';
+                p.appendChild(note);
+            }
+            var row = el('div', 'kb-row');
+            row.style.marginTop = '8px';
+            t.actions.forEach(function (a) {
+                var b = el('button', 'btn btn-sm ' + (['archive', 'block'].indexOf(a) >= 0 ? 'btn-secondary' : 'btn-primary'), T('kanban.action.' + a));
+                b.onclick = function () {
+                    if (a === 'archive' && !confirm(T('kanban.archive_confirm'))) return;
+                    post('/action', { action: a, text: note ? note.value : '' }, b);
+                };
+                row.appendChild(b);
+            });
+            p.appendChild(row);
+        }
+        p.appendChild(err);
+
+        var result = t.result || (['done', 'review'].indexOf(t.status) >= 0 ? d.summary : '');
+        if (result) {
+            p.appendChild(el('h3', '', T('kanban.result')));
+            p.appendChild(el('div', 'kb-text', result));
+        }
+
+        p.appendChild(el('h3', '', T('kanban.comments') + ' (' + d.comments.length + ')'));
+        d.comments.forEach(function (c) {
+            p.appendChild(el('small', '', c.author + ' · ' + when(c.created_at)));
+            var body = el('div', 'kb-text', c.body);
+            body.style.marginBottom = '8px';
+            p.appendChild(body);
+        });
+        var ta = el('textarea');
+        ta.placeholder = T('kanban.comment_placeholder');
+        p.appendChild(ta);
+        var cb = el('button', 'btn btn-secondary btn-sm', T('kanban.comment_send'));
+        cb.onclick = function () { if (ta.value.trim()) post('/comment', { text: ta.value }, cb); };
+        p.appendChild(cb);
+
+        if (d.runs.length) {
+            p.appendChild(el('h3', '', T('kanban.runs') + ' (' + d.runs.length + ')'));
+            d.runs.slice().reverse().forEach(function (r) {
+                p.appendChild(el('div', 'kb-text', [when(r.started_at), r.profile, r.outcome || r.status, r.summary || r.error].filter(Boolean).join(' · ')));
+            });
+        }
+        var det = el('details');
+        det.appendChild(el('summary', '', '📜 ' + T('kanban.log')));
+        det.style.marginTop = '16px';
+        det.ontoggle = function () {
+            if (!det.open || det.dataset.loaded) return;
+            det.dataset.loaded = '1';
+            var pre = el('pre', 'kb-text', T('kanban.loading'));
+            det.appendChild(pre);
+            api(url + '/log' + q()).then(function (l) { pre.textContent = l.log || T('kanban.log_empty'); })
+                .catch(function (e) { pre.textContent = '⚠️ ' + e.message; });
+        };
+        p.appendChild(det);
+    }
+
+    function toggle(id) {
+        ['kb-form', 'kb-board-form'].forEach(function (f) { $(f).hidden = f !== id || !$(f).hidden; });
+        if (!$(id).hidden) $(id).querySelector('input').focus();
+    }
+    function submit(form, fn) {
+        $(form).onsubmit = function (ev) {
+            ev.preventDefault();
+            var err = $(form).querySelector('.kb-err'), btn = $(form).querySelector('[type=submit]');
+            err.textContent = '';
+            btn.disabled = true;
+            fn().then(function () { $(form).reset(); $(form).hidden = true; return load(true); })
+                .catch(function (e) { err.textContent = '⚠️ ' + e.message; })
+                .then(function () { btn.disabled = false; });
+        };
+    }
+    $('kb-new').onclick = function () { toggle('kb-form'); if (!$('kb-form').hidden) fillAssignees($('kb-assignee'), ''); };
+    $('kb-new-board').onclick = function () { toggle('kb-board-form'); };
+    $('kb-reload').onclick = function () { load(true); };
+    document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { $(b.dataset.close).hidden = true; }; });
+    submit('kb-form', function () {
+        return api('/api/kanban/tasks', { board: board, title: $('kb-title').value, body: $('kb-body').value,
+                                          assignee: $('kb-assignee').value, triage: $('kb-triage').checked });
+    });
+    submit('kb-board-form', function () {
+        var slug = $('kb-board-slug').value.trim().toLowerCase();
+        return api('/api/kanban/boards', { slug: slug, name: $('kb-board-name').value }).then(function () { board = slug; });
+    });
+    $('kb-board').onchange = function () {
+        board = this.value;
+        try { localStorage.setItem('hp_kanban_board', board); } catch (e) { /* privat */ }
+        load(true);
+    };
+    $('kb-shade').onclick = function (ev) { if (ev.target === this) closePanel(); };
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && openTask) closePanel(); });
+    load(true);
+    setInterval(function () { if (!document.hidden) load(false); }, 5000);
+})();
+</script>
+{% endblock %}

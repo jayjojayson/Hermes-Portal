@@ -16,6 +16,41 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.9] — 2026-12-22
+
+📡 **Live answers in the chat, Kanban page, manage MCP servers in the Portal, automated tests.**
+
+The idea for these four items came from the fork by
+[BWC4WIFE](https://github.com/BWC4WIFE/Hermes-Portal). Thank you! The code is newly
+written and tailored to the current state.
+
+### Added
+- **Chat / live answers:** text, reasoning and tool calls appear while Hermes is
+  working. If Hermes wants to run a command or needs to know something, the question
+  appears in the chat with buttons. Such commands used to be refused. Works locally
+  and over SSH without an additional port. The Portal detects what the Hermes version
+  supports and otherwise uses the previous route.
+- **Settings / App:** "Show answers live" to turn it off, plus "Check", which names the
+  route in use.
+- **Kanban:** new page for the Hermes task board. Create cards and boards; assign,
+  comment, block, resume, complete and archive cards; view result, runs and log. Can be
+  hidden from the menu.
+- **Settings / MCP:** add, edit, turn on and off, test and delete the MCP servers of
+  Hermes, with a template for Home Assistant. Tokens go into Hermes' `.env` and are never
+  shown. Comments in `config.yaml` are kept, the previous version is stored next to it as
+  `config.yaml.portal-bak`.
+- **Tests:** automated tests for chat, Kanban, MCP, translations and packages
+  (`python -m pytest`). They run on GitHub on every push to `main` and also check that the
+  add-on contains all modules.
+- **API:** `/api/chat/live`, `/api/chat/jobs/<id>/answer`, `/api/kanban…`, `/api/mcp…`.
+
+### Changed
+- **Chat:** notes from the Portal (for example "answer aborted") stay where they were
+  created instead of always moving to the end.
+- **Yolo mode:** the hint in the settings now describes what happens without Yolo.
+
+---
+
 ## [1.4.8] — 2026-12-22
 
 🔎 **Sortable wiki list, Yolo switch in the chat, dashboard shows running work.**

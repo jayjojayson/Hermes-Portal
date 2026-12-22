@@ -43,9 +43,11 @@ zur Verfügung:
 - **📰 News** — RSS-Aggregator (konfigurierbar)
 - **☕ Briefing** — täglich generiertes Briefing (Wetter, GitHub, Krypto, …)
 - **✅ Aufgaben** — Aufgabenliste mit Bearbeiter (Agent + User)
+- **🗂️ Kanban** — das Aufgaben-Board von Hermes: Karten anlegen, zuweisen, kommentieren und verfolgen ([mehr](#️-kanban-seite))
 - **📂 Explorer** — Datei-Browser für deinen Austausch-Ordner: Dateien, ganze Ordner (Drag & Drop) und ZIP-/TAR-Archive hochladen (werden beim Import entpackt), Ordner als ZIP herunterladen
 - **💬 Chat** — Arbeiten mit Hermes wie in der Desktop-App:
   - 🗂️ Seitenleiste mit deinen **Hermes-Sessions** (aus `~/.hermes/state.db`), nach Tagen gruppiert, mit Suche — fortsetzen, ✎ umbenennen, 🗑 löschen
+  - 📡 **Live-Antworten:** Text und Tool-Aufrufe erscheinen, während Hermes arbeitet; Freigaben und Rückfragen beantwortest du mit einem Klick ([mehr](#-live-antworten-im-chat))
   - ⏹ Echter Stopp-Button (beendet den laufenden Hermes-Prozess, lokal und per SSH)
   - ⚙️ Tool-Aufrufe und 💭 Gedankengang als aufklappbare Blöcke, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
@@ -54,9 +56,9 @@ zur Verfügung:
   - 🧠 Zeigt das aktive Modell; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
   - ⌨️ Slash-Befehle mit Vorschlägen: `/new [titel]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` schickt Text mit „/“ unverändert)
   - ↑↓ Zum Anfang oder Ende eines Chats springen; Sessions öffnen beim neuesten Beitrag
-  - Optionaler **Yolo-Modus** (Schalter im Chat oder in den Settings) lässt Hermes Befehle ohne Rückfrage ausführen (das Portal hat keine Freigabe-Dialoge)
+  - Optionaler **Yolo-Modus** (Schalter im Chat oder in den Settings) lässt Hermes Befehle ohne Rückfrage ausführen
 - **⚡ Aktivität** — Live-Log aller Hermes-Aktionen (bleibt stehen, wo du hingescrollt hast)
-- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage-Stats (Tagesdetails + Verlauf über 7/30/90 Tage), App-Config (mit SSH-Key-Wizard), Support
+- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, **MCP-Server** (z. B. [Home Assistant](#-mcp-server-verwalten)), References, Usage-Stats (Tagesdetails + Verlauf über 7/30/90 Tage), App-Config (mit SSH-Key-Wizard), Support
 
 ---
 
@@ -407,6 +409,8 @@ die UI macht das.
 | `exchange_path`    | Austausch-Ordner auf dem Hermes-Host                   | `/mnt/austausch`   |
 | `hermes_home`      | Hermes-Konfig-Verzeichnis                              | `/root/.hermes`    |
 | `hermes_bin`       | Pfad/Name der hermes-CLI                               | `hermes`           |
+| `chat_live`        | Antworten im Chat live anzeigen                        | `true`             |
+| `show_kanban`      | Kanban-Seite im Menü zeigen                            | `true`             |
 | `rss_feeds`        | Liste `{name, url}` für News und Briefing (RSS/Atom)   | Heise-Defaults     |
 | `news_filter_politics` | Politische Schlagzeilen aussortieren               | `true`             |
 | `news_translate`   | Fremdsprachige Meldungen übersetzen (MyMemory)         | `true`             |
@@ -444,6 +448,16 @@ direkter `Path()`+`subprocess`-Aufruf, im `ssh`-Mode läuft alles über paramiko
 (SFTP für Dateien, SSH-Exec für Befehle) — mit Lock pro Operation, damit Flasks
 threaded-Mode den SFTP-Channel nicht zerschießt.
 
+| Modul | Aufgabe |
+|-------|---------|
+| [`hermes_chat.py`](_wiki_server/hermes_chat.py) | Sessions, Antwort-Jobs, Modelle |
+| [`hermes_live.py`](_wiki_server/hermes_live.py) | Live-Antworten über das Hermes-Gateway |
+| [`hermes_kanban.py`](_wiki_server/hermes_kanban.py) | Kanban über `hermes kanban … --json` |
+| [`hermes_mcp.py`](_wiki_server/hermes_mcp.py) | MCP-Server in `config.yaml` und `.env` |
+
+Neue Module müssen auch in [`hermes_portal/Dockerfile`](hermes_portal/Dockerfile) stehen, weil
+das Add-on sie einzeln kopiert. Ein Test prüft das.
+
 ---
 
 ## 🛠️ Entwicklung
@@ -459,6 +473,16 @@ HP_AGENT_NAME=TestAgent HP_EXCHANGE_PATH=/tmp/exchange \
     venv/bin/python wiki_app.py
 ```
 
+### Automatische Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Die Tests spielen Hermes nach und brauchen weder eine Hermes-Installation noch Netzwerk.
+Auf GitHub laufen sie bei jedem Push auf `main` und bei jedem Pull Request.
+
 ### Smoke-Tests
 
 ```bash
@@ -470,7 +494,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 ### Vollständige Routen-Liste
 
 <details>
-<summary><strong>100 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
+<summary><strong>116 HTTP-Routen</strong> (klick zum Ausklappen)</summary>
 
 | Methode | Pfad |
 |---------|------|
@@ -489,7 +513,9 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/api/chat/command` |
 | GET | `/api/chat/jobs` |
 | GET | `/api/chat/jobs/<job_id>` |
+| POST | `/api/chat/jobs/<job_id>/answer` |
 | POST | `/api/chat/jobs/<job_id>/stop` |
+| GET | `/api/chat/live` |
 | GET | `/api/chat/model` |
 | POST | `/api/chat/model` |
 | GET | `/api/chat/models` |
@@ -517,6 +543,15 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/api/chat/upload` |
 | GET | `/api/dashboard/status` |
 | GET | `/api/hermes/status` |
+| GET | `/api/kanban` |
+| GET | `/api/kanban/assignees` |
+| POST | `/api/kanban/boards` |
+| POST | `/api/kanban/tasks` |
+| GET | `/api/kanban/tasks/<task_id>` |
+| POST | `/api/kanban/tasks/<task_id>/<what>` |
+| GET | `/api/kanban/tasks/<task_id>/log` |
+| GET, POST | `/api/mcp` |
+| POST | `/api/mcp/<path:name>/<what>` |
 | GET | `/api/news` |
 | GET | `/api/pages` |
 | POST | `/api/quick-prompt` |
@@ -568,6 +603,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/explorer/upload` |
 | GET | `/explorer/zip` |
 | GET | `/favicon.ico` |
+| GET | `/kanban/` |
 | GET, POST | `/new` |
 | GET | `/news` |
 | GET | `/news/` |
@@ -670,6 +706,86 @@ im selben Tab in den Briefing-Einstellungen. Abschnitte ohne Wert entfallen.
 Danach einen Cronjob anlegen, z. B. täglich um 7 Uhr (`0 7 * * *`), der
 `python3 /mnt/austausch/wiki/scripts/daily_briefing.py` startet.
 
+## 📡 Live-Antworten im Chat
+
+Seit v1.4.9 erscheint die Antwort, während Hermes sie schreibt. Du siehst jeden
+Tool-Aufruf sofort und beantwortest Rückfragen direkt im Chat:
+
+- **Befehl freigeben:** *Einmal erlauben*, *Für diese Session*, *Immer erlauben* oder
+  *Ablehnen*. Angeboten wird nur, was Hermes selbst zulässt.
+- **Frage von Hermes:** Vorschlag anklicken oder eigene Antwort schreiben.
+
+Welchen Weg das Portal nimmt, erkennt es selbst:
+
+| Hermes-Version | Weg |
+|----------------|-----|
+| ab 0.23 | Verbindung zum laufenden Hermes-Gateway (`hermes gateway attach`), im SSH-Modus durch die SSH-Verbindung. Es muss kein Port geöffnet werden. |
+| ältere Versionen mit `tui_gateway` (geprüft: 0.16 und 0.19) | eigener Hermes-Prozess pro Nachricht |
+| alle anderen | wie bisher: Die Antwort erscheint am Stück |
+
+Unter **Settings → 🛰️ App → „Antworten live anzeigen“** zeigt **🔍 Prüfen**, welcher Weg
+bei dir aktiv ist. Dort lässt sich Live auch abschalten. Klappt die Verbindung nicht,
+nutzt das Portal für 10 Minuten automatisch den alten Weg. Eine Nachricht wird dabei
+nie doppelt ausgeführt. Bei älteren Versionen laufen Sessions mit eigener Denkstufe
+(und je nach Version mit eigenem Modell) weiterhin über den alten Weg.
+
+Passwörter gibt das Portal nicht weiter: Fragt Hermes nach einem sudo-Passwort oder
+Geheimnis, lehnt es ab und sagt dir das im Chat.
+
+---
+
+## 🗂️ Kanban-Seite
+
+Zeigt das Aufgaben-Board, das Hermes selbst mitbringt (`hermes kanban`). Es ist
+unabhängig von der Seite „Aufgaben“, die weiter mit `aufgaben.md` arbeitet.
+
+- Karten und Boards anlegen, Karten zuweisen, kommentieren, anhalten, fortsetzen,
+  erledigen und archivieren
+- Ergebnis, Läufe und Protokoll jeder Karte ansehen
+- Aktualisiert sich von selbst, solange die Seite sichtbar ist
+
+**Wichtig:** Eine zugewiesene Karte in „Bereit“ arbeitet Hermes selbstständig ab,
+sobald sein Gateway läuft. Neue Karten landen deshalb zuerst unter „Ideen“, wenn du
+den Haken nicht entfernst. „Von Hermes ausarbeiten lassen“ ergänzt die Beschreibung
+und gibt die Karte frei.
+
+Kennt deine Hermes-Version noch kein Kanban, sagt die Seite das. Ausblenden kannst du
+sie unter **Settings → 🛰️ App → Menü-Punkte sichtbar**.
+
+---
+
+## 🔌 MCP-Server verwalten
+
+Unter **Settings → 🔌 MCP** pflegst du die MCP-Server von Hermes, also den Abschnitt
+`mcp_servers` in `config.yaml`: anlegen, bearbeiten, an- und ausschalten, testen, löschen.
+
+**Home Assistant einrichten**
+
+1. In Home Assistant die Integration **Model Context Protocol Server** hinzufügen und in
+   deinem Profil unter *Sicherheit* ein langlebiges Zugriffstoken erstellen.
+2. Im Portal **🏠 Home Assistant hinzufügen** wählen, Adresse prüfen
+   (`http://<home-assistant>:8123/api/mcp`), Token einfügen, speichern.
+   Die Adresse muss vom Hermes-Host aus erreichbar sein.
+3. **🔍 Testen** verbindet sich wirklich und listet die gefundenen Tools auf.
+4. **🔄 Gateway neu starten**, damit auch Telegram und andere laufende Kanäle die
+   Änderung übernehmen.
+
+**So geht das Portal mit Tokens um**
+
+- Ein neuer Token kommt in die `.env` von Hermes, in `config.yaml` steht nur ein Verweis
+  (dieselbe Schreibweise wie bei `hermes mcp add`).
+- Gespeicherte Geheimnisse verlassen den Hermes-Host nicht. Die Oberfläche zeigt nur `••••••`;
+  lässt du das stehen, bleibt der alte Wert erhalten.
+- Geändert werden nur die betroffenen Zeilen, Kommentare bleiben. Die vorige Fassung liegt
+  daneben als `config.yaml.portal-bak`. Achtung: Stand dort ein Token im Klartext, steht er
+  auch in dieser Sicherung.
+
+> ⚠️ Das Portal hat keine eigene Anmeldung. Wer es öffnen kann, kann auch MCP-Server
+> eintragen, und solche mit eigenem Befehl laufen auf dem Hermes-Host. Mach es nicht
+> öffentlich erreichbar.
+
+---
+
 ## 🎤 Mikrofon im Chat
 
 **Browser erlauben das Mikrofon nur über HTTPS oder auf `localhost`.** Öffnest du
@@ -704,6 +820,9 @@ Ton ankommt und woran es sonst liegt.
 | News/RSS lädt nicht | Auf dem Agent `python3 <exchange_path>/wiki/blog/blog_generator.py` starten. Das Skript nennt jeden Feed mit Anzahl oder Fehler und ob die Feeds aus dem Portal kommen. |
 | News nutzen noch die alten Standard-Feeds | Skript unter **Settings → 🛰️ App → 🛠 Agent-Skripte** aktualisieren und die Einstellungen einmal speichern, damit `portal_config.json` daneben liegt. |
 | Mikrofon gesperrt oder kein Text erscheint | Siehe [Mikrofon im Chat](#-mikrofon-im-chat). |
+| Chat-Antworten erscheinen nicht live | **Settings → 🛰️ App → „Antworten live anzeigen“ → 🔍 Prüfen** nennt den Grund. Siehe [Live-Antworten](#-live-antworten-im-chat). |
+| MCP-Test meldet „All connection attempts failed“ | Die Adresse ist vom Hermes-Host aus nicht erreichbar. `homeassistant.local` lässt sich dort oft nicht auflösen, dann die IP eintragen. |
+| MCP-Test meldet „401 Unauthorized“ | Token falsch oder abgelaufen: Server bearbeiten und neuen Token eintragen. |
 | Briefing aktualisiert sich nicht | `hermes cron list` auf dem Agent prüfen. |
 | Docker-Container startet nicht | `docker compose logs` — meist Port-8090-Konflikt oder Volume-Permissions. |
 | macOS PKG: „Beschädigt, kann nicht geöffnet werden" | `xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg` vor dem Doppelklick. |
@@ -738,3 +857,6 @@ Wenn dir das Projekt gefällt:
 [Apache License 2.0](LICENSE) — frei für privaten und kommerziellen Gebrauch,
 inkl. expliziter Patent-Grant. Beim Weitergeben muss eine Kopie der Lizenz
 beiliegen; modifizierte Dateien sollen entsprechend gekennzeichnet werden.
+
+Die Anregung zu Live-Antworten über das Gateway, Kanban-Seite, MCP-Verwaltung und Tests kam
+aus dem Fork von [BWC4WIFE](https://github.com/BWC4WIFE/Hermes-Portal). Danke dafür!

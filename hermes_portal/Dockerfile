@@ -53,6 +53,9 @@ COPY _wiki_server/__version__.py \
      _wiki_server/config.py \
      _wiki_server/hermes_client.py \
      _wiki_server/hermes_chat.py \
+     _wiki_server/hermes_live.py \
+     _wiki_server/hermes_kanban.py \
+     _wiki_server/hermes_mcp.py \
      _wiki_server/hermes_usage.py \
      _wiki_server/i18n.py \
      _wiki_server/wiki_app.py \

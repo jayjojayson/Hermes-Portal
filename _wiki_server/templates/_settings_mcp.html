@@ -1,0 +1,248 @@
+{# MCP-Verwaltung (v1.4.9), eingebunden in settings.html #}
+<style>
+.mcp-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: var(--bg-primary); }
+.mcp-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mcp-head strong { font-size: 1rem; overflow-wrap: anywhere; }
+.mcp-head .spacer { flex: 1 1 auto; }
+.mcp-target { font-family: var(--mono, monospace); font-size: 0.82rem; color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 4px; }
+.mcp-off { opacity: 0.6; }
+.mcp-out { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 260px; overflow: auto; background: var(--bg-secondary); border-radius: 6px; padding: 10px; margin: 8px 0 0; }
+.mcp-note { font-size: 0.85rem; color: var(--text-secondary); }
+.mcp-err { color: #ef4444; font-size: 0.88rem; margin-top: 10px; }
+.modal label.mcp-check { display: flex; gap: 8px; align-items: flex-start; }
+.modal label.mcp-check input { width: auto; margin-top: 3px; }
+#mcp-form [hidden] { display: none; }
+</style>
+<div class="tab-content" id="tab-content-mcp">
+    <div class="settings-section">
+        <div class="settings-section-title" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+            <span>🔌 {{ t('mcp.title') }}</span>
+            <span style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn-sm btn-sm-secondary" id="mcp-add-ha">🏠 {{ t('mcp.add_ha') }}</button>
+                <button class="btn-sm btn-sm-primary" id="mcp-add">➕ {{ t('mcp.add') }}</button>
+            </span>
+        </div>
+        <p class="mcp-note">{{ t('mcp.intro') }}</p>
+        <div class="mcp-item" id="mcp-restart-box" hidden>
+            <span class="mcp-note" id="mcp-restart-text"></span>
+            <button class="btn-sm btn-sm-secondary" id="mcp-restart">🔄 {{ t('mcp.restart') }}</button>
+        </div>
+        <div id="mcp-list" class="mcp-note">{{ t('mcp.loading') }}</div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="mcp-modal">
+    <form class="modal" id="mcp-form" autocomplete="off">
+        <h3 id="mcp-form-title"></h3>
+        <label>{{ t('mcp.name') }}<input id="mcp-name" maxlength="64" placeholder="homeassistant"></label>
+        <label>{{ t('mcp.type') }}
+            <select id="mcp-type">
+                <option value="http">{{ t('mcp.type.http') }}</option>
+                <option value="sse">{{ t('mcp.type.sse') }}</option>
+                <option value="stdio">{{ t('mcp.type.stdio') }}</option>
+            </select></label>
+        <div data-for="url">
+            <label>{{ t('mcp.url') }}<input id="mcp-url" placeholder="http://homeassistant.local:8123/api/mcp"></label>
+            <label>{{ t('mcp.token') }}<input id="mcp-token" type="password" autocomplete="new-password"></label>
+            <div class="mcp-note" id="mcp-token-note"></div>
+            <label class="mcp-check" id="mcp-clear-row"><input type="checkbox" id="mcp-clear"> {{ t('mcp.token.clear') }}</label>
+        </div>
+        <div data-for="stdio">
+            <label>{{ t('mcp.command') }}<input id="mcp-command" placeholder="npx"></label>
+            <label>{{ t('mcp.args') }}<textarea id="mcp-args"></textarea></label>
+            <label>{{ t('mcp.env') }}<textarea id="mcp-env"></textarea></label>
+        </div>
+        <label class="mcp-check"><input type="checkbox" id="mcp-enabled"> {{ t('mcp.enabled') }}</label>
+        <details style="margin-top:1rem;">
+            <summary>{{ t('mcp.advanced') }}</summary>
+            <div data-for="url">
+                <label>{{ t('mcp.headers') }}<textarea id="mcp-headers"></textarea></label>
+                <label class="mcp-check"><input type="checkbox" id="mcp-ssl"> {{ t('mcp.ssl_verify') }}</label>
+            </div>
+            <label>{{ t('mcp.timeout') }}<input id="mcp-timeout" type="number" min="1" max="7200"></label>
+            <label>{{ t('mcp.include') }}<textarea id="mcp-include"></textarea></label>
+            <label>{{ t('mcp.exclude') }}<textarea id="mcp-exclude"></textarea></label>
+        </details>
+        <p class="mcp-note" id="mcp-hints"></p>
+        <div class="mcp-err" id="mcp-form-err"></div>
+        <div class="modal-buttons">
+            <button type="button" class="btn btn-secondary" id="mcp-cancel">{{ t('mcp.cancel') }}</button>
+            <button type="submit" class="btn btn-primary" id="mcp-save">{{ t('mcp.save') }}</button>
+        </div>
+    </form>
+</div>
+
+<script>
+(function () {
+    var T = window.t, $ = function (id) { return document.getElementById(id); };
+    var servers = [], editing = null, loaded = false, MASK = '••••••';
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+    function api(url, body) {
+        var o = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' };
+        return fetch(url, o).then(function (r) {
+            return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }).then(function (d) {
+                if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+                return d;
+            });
+        });
+    }
+    function url(name, what) { return '/api/mcp/' + encodeURIComponent(name) + '/' + what; }
+    function lines(id) { return $(id).value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
+    function pairs(id, sep) {
+        return lines(id).map(function (l) {
+            var i = l.indexOf(sep);
+            return i < 0 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + sep.length).trim()];
+        });
+    }
+
+    window.loadMcp = function (force) {
+        if (loaded && !force) return;
+        api('/api/mcp').then(function (d) { loaded = true; show(d); }).catch(function (e) {
+            $('mcp-list').textContent = '⚠️ ' + e.message;
+        });
+    };
+
+    function changed(d) {
+        show(d);
+        $('mcp-restart-text').textContent = '✅ ' + T('mcp.restart_hint') + ' ';
+        $('mcp-restart').hidden = false;
+        $('mcp-restart-box').hidden = false;
+    }
+
+    function show(d) {
+        servers = d.servers;
+        var box = $('mcp-list');
+        box.innerHTML = '';
+        if (!servers.length) box.textContent = T('mcp.empty');
+        servers.forEach(function (s) {
+            var item = el('div', 'mcp-item' + (s.enabled ? '' : ' mcp-off')), head = el('div', 'mcp-head'), out = null;
+            head.appendChild(el('strong', '', s.name));
+            head.appendChild(el('span', 'spacer'));
+            var lab = el('label', 'mcp-note'), cb = el('input');
+            cb.type = 'checkbox';
+            cb.checked = s.enabled;
+            lab.appendChild(cb);
+            lab.appendChild(document.createTextNode(' ' + T('mcp.enabled')));
+            head.appendChild(lab);
+            function fail(e) {
+                if (out) out.remove();
+                out = el('div', 'mcp-err', '⚠️ ' + e.message);
+                item.appendChild(out);
+            }
+            cb.onchange = function () {
+                cb.disabled = true;
+                api(url(s.name, 'toggle'), { enabled: cb.checked }).then(changed).catch(function (e) {
+                    cb.disabled = false;
+                    cb.checked = s.enabled;
+                    fail(e);
+                });
+            };
+            function button(key, icon, fn) {
+                var b = el('button', 'btn-sm btn-sm-secondary', icon + ' ' + T(key));
+                b.onclick = function () { fn(b); };
+                head.appendChild(b);
+            }
+            button('mcp.test', '🔍', function (b) {
+                b.disabled = true;
+                if (out) out.remove();
+                out = el('pre', 'mcp-out', '⏳ ' + T('mcp.testing'));
+                item.appendChild(out);
+                api(url(s.name, 'test'), {}).then(function (r) {
+                    out.textContent = (r.ok ? '✅ ' + T('mcp.test_ok') : '❌ ' + T('mcp.test_fail')) + '\n\n' + r.output;
+                }).catch(fail).then(function () { b.disabled = false; });
+            });
+            button('mcp.edit', '✏️', function () { openForm(s); });
+            button('mcp.delete', '🗑️', function (b) {
+                if (!confirm(s.name + ': ' + T('mcp.delete_confirm'))) return;
+                b.disabled = true;
+                api(url(s.name, 'delete'), {}).then(changed).catch(function (e) { b.disabled = false; fail(e); });
+            });
+            item.appendChild(head);
+            item.appendChild(el('div', 'mcp-target', s.type === 'stdio' ? [s.command].concat(s.args).join(' ') : s.url));
+            if (s.token === 'plain' || s.token === 'missing') item.appendChild(el('div', 'mcp-note', '⚠️ ' + T('mcp.token.' + s.token)));
+            box.appendChild(item);
+        });
+    }
+
+    function syncType() {
+        var stdio = $('mcp-type').value === 'stdio';
+        document.querySelectorAll('#mcp-form [data-for]').forEach(function (d) { d.hidden = (d.dataset.for === 'stdio') !== stdio; });
+    }
+
+    function openForm(s, isNew) {
+        editing = isNew ? null : s;
+        $('mcp-form-title').textContent = isNew ? '➕ ' + T('mcp.add') : '✏️ ' + s.name;
+        $('mcp-name').value = s.name;
+        $('mcp-name').disabled = !isNew;
+        $('mcp-type').value = s.type;
+        $('mcp-url').value = s.url;
+        $('mcp-token').value = '';
+        $('mcp-token').placeholder = isNew || s.token === 'none' ? '' : MASK;
+        $('mcp-token-note').textContent = isNew ? '' : T('mcp.token.' + s.token);
+        $('mcp-clear').checked = false;
+        $('mcp-clear-row').hidden = isNew || s.token === 'none';
+        $('mcp-command').value = s.command;
+        $('mcp-args').value = s.args.join('\n');
+        $('mcp-env').value = s.env.map(function (p) { return p.join('='); }).join('\n');
+        $('mcp-headers').value = s.headers.map(function (p) { return p.join(': '); }).join('\n');
+        $('mcp-enabled').checked = s.enabled;
+        $('mcp-ssl').checked = s.ssl_verify;
+        $('mcp-timeout').value = s.timeout == null ? '' : s.timeout;
+        $('mcp-include').value = s.include.join('\n');
+        $('mcp-exclude').value = s.exclude.join('\n');
+        var hints = [];
+        if (JSON.stringify([s.url, s.args, s.env, s.headers]).indexOf(MASK) >= 0) hints.push(T('mcp.masked_hint'));
+        if (s.extra.length) hints.push(T('mcp.extra_hint') + ' ' + s.extra.join(', '));
+        $('mcp-hints').textContent = hints.join(' ');
+        $('mcp-form-err').textContent = '';
+        syncType();
+        $('mcp-modal').classList.add('active');
+        $(isNew && !s.name ? 'mcp-name' : 'mcp-url').focus();
+    }
+    function blank(name, address) {
+        return { name: name, type: 'http', url: address, token: 'none', headers: [], command: '', args: [], env: [],
+                 enabled: true, ssl_verify: true, timeout: null, include: [], exclude: [], extra: [] };
+    }
+    function closeForm() { $('mcp-modal').classList.remove('active'); $('mcp-token').value = ''; }
+
+    $('mcp-type').onchange = syncType;
+    $('mcp-cancel').onclick = closeForm;
+    $('mcp-add').onclick = function () { openForm(blank('', ''), true); };
+    $('mcp-add-ha').onclick = function () {
+        var taken = servers.some(function (s) { return s.name === 'homeassistant'; });
+        openForm(blank(taken ? 'homeassistant-2' : 'homeassistant', 'http://homeassistant.local:8123/api/mcp'), true);
+    };
+    $('mcp-form').onsubmit = function (ev) {
+        ev.preventDefault();
+        var name = editing ? editing.name : $('mcp-name').value.trim(), btn = $('mcp-save');
+        btn.disabled = true;
+        $('mcp-form-err').textContent = '';
+        // Name nicht in die Adresse: Er kann beim Anlegen noch leer oder ungültig sein
+        api('/api/mcp', {
+            name: name, create: !editing, token: $('mcp-token').value, clear_token: $('mcp-clear').checked,
+            server: { type: $('mcp-type').value, url: $('mcp-url').value, command: $('mcp-command').value,
+                      args: lines('mcp-args'), env: pairs('mcp-env', '='), headers: pairs('mcp-headers', ':'),
+                      enabled: $('mcp-enabled').checked, ssl_verify: $('mcp-ssl').checked, timeout: $('mcp-timeout').value,
+                      include: lines('mcp-include'), exclude: lines('mcp-exclude') }
+        }).then(function (d) { closeForm(); changed(d); })
+          .catch(function (e) { $('mcp-form-err').textContent = '⚠️ ' + e.message; })
+          .then(function () { btn.disabled = false; });
+    };
+    $('mcp-restart').onclick = function () {
+        var b = this;
+        b.hidden = true;
+        $('mcp-restart-text').textContent = '⏳ ' + T('mcp.restarting');
+        fetch('/api/chat/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'restart' }) })
+            .then(function (r) { return r.json(); }).then(function (d) {
+                $('mcp-restart-text').textContent = d.ok ? '✅ ' + T('mcp.restarted') : '⚠️ ' + (d.output || d.error || '') + ' ';
+                b.hidden = !!d.ok;
+            }).catch(function (e) { $('mcp-restart-text').textContent = '⚠️ ' + e.message + ' '; b.hidden = false; });
+    };
+})();
+</script>

@@ -3,6 +3,16 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.9
+
+- **📡 Live-Antworten im Chat:** Text und Tool-Aufrufe erscheinen, während
+  Hermes arbeitet. Freigaben und Rückfragen beantwortest du per Knopf.
+  Ältere Hermes-Versionen ohne diese Schnittstelle antworten wie bisher.
+- **🗂️ Kanban:** Neue Seite für das Aufgaben-Board von Hermes. Ausblenden
+  unter Settings → App.
+- **🔌 MCP-Server pflegen:** Settings → MCP, mit Vorlage für Home Assistant.
+  Tokens werden nur gespeichert, nie angezeigt.
+
 ## 1.4.8
 
 - **🔎 Wiki-Liste sortieren:** Klick auf „Erstellt“, „Aktualisiert“, „Tags“

@@ -41,9 +41,11 @@ dark-mode web UI:
 - **📰 News** — RSS aggregator (configurable)
 - **☕ Briefing** — Daily auto-generated briefing (weather, GitHub, crypto, transit, …)
 - **✅ Tasks** — Task list with assignee (agent + user)
+- **🗂️ Kanban** — the Hermes task board: create, assign, comment and follow cards ([more](#️-kanban-page))
 - **📂 Explorer** — File browser for your exchange folder: upload files, whole folders (drag & drop) and ZIP/TAR archives (extracted on import), download folders as ZIP
 - **💬 Chat** — Work with Hermes like in the desktop app:
   - 🗂️ Sidebar with your **Hermes sessions** (read from `~/.hermes/state.db`), grouped by day, with search — resume, ✎ rename, 🗑 delete
+  - 📡 **Live answers:** text and tool calls appear while Hermes is working; approve commands and answer questions with one click ([more](#-live-answers-in-the-chat))
   - ⏹ Real stop button (stops the running Hermes process, local and SSH)
   - ⚙️ Tool calls and 💭 reasoning as collapsible blocks, Markdown replies with copyable code, clickable file paths
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
@@ -52,9 +54,9 @@ dark-mode web UI:
   - 🧠 Shows the active model; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
   - ⌨️ Slash commands with suggestions: `/new [title]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` sends text starting with "/" unchanged)
   - ↑↓ Jump to the start or end of a chat; sessions open at the latest message
-  - Optional **Yolo mode** (switch in the chat or in Settings) lets Hermes run commands without asking (the Portal has no approval dialogs)
+  - Optional **Yolo mode** (switch in the chat or in Settings) lets Hermes run commands without asking
 - **⚡ Activity** — Live log of all Hermes actions (stays where you scrolled)
-- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, References, Usage stats (day details + 7/30/90-day history), App config (with SSH key wizard), Support
+- **⚙️ Settings** — Cronjobs, Personality/Memory, Skills, **MCP servers** (e.g. [Home Assistant](#-manage-mcp-servers)), References, Usage stats (day details + 7/30/90-day history), App config (with SSH key wizard), Support
 - **🌐 UI in 4 languages** — English (default), German, Spanish, French (community-contributable JSON tables under `_wiki_server/i18n/`)
 
 ---
@@ -279,6 +281,81 @@ briefing settings on the same tab. Sections without a value are left out.
 Then add a cronjob, e.g. daily at 7:00 (`0 7 * * *`), that runs
 `python3 /mnt/austausch/wiki/scripts/daily_briefing.py`.
 
+### 📡 Live answers in the chat
+
+Since v1.4.9 the answer appears while Hermes writes it. You see every tool call right
+away and answer questions directly in the chat:
+
+- **Approve a command:** *Allow once*, *For this session*, *Always allow* or *Deny*.
+  Only the choices Hermes itself permits are offered.
+- **Question from Hermes:** click a suggestion or write your own answer.
+
+The Portal detects on its own which route to take:
+
+| Hermes version | Route |
+|----------------|-------|
+| 0.23 and later | connects to the running Hermes gateway (`hermes gateway attach`), in SSH mode through the SSH connection. No port has to be opened. |
+| older versions with `tui_gateway` (tested: 0.16 and 0.19) | a separate Hermes process per message |
+| all others | as before: the answer appears all at once |
+
+**🔍 Check** under **Settings → 🛰️ App → "Show answers live"** tells you which route is
+active. You can also turn live answers off there. If the connection fails, the Portal
+automatically uses the previous route for 10 minutes. A message is never run twice. With
+older versions, sessions with their own reasoning level (and, depending on the version,
+their own model) still use the previous route.
+
+The Portal does not pass on passwords: if Hermes asks for a sudo password or a secret,
+it declines and tells you so in the chat.
+
+---
+
+### 🗂️ Kanban page
+
+Shows the task board that ships with Hermes (`hermes kanban`). It is independent of the
+"Tasks" page, which still works with `aufgaben.md`.
+
+- Create cards and boards; assign, comment, block, resume, complete and archive cards
+- View the result, runs and log of every card
+- Refreshes on its own while the page is visible
+
+**Important:** Hermes works on assigned cards in "Ready" on its own as soon as its gateway
+is running. New cards therefore go to "Ideas" first unless you clear the checkbox. "Let
+Hermes work out the details" completes the description and releases the card.
+
+If your Hermes version has no Kanban yet, the page says so. You can hide it under
+**Settings → 🛰️ App → Menu items visible**.
+
+---
+
+### 🔌 Manage MCP servers
+
+**Settings → 🔌 MCP** maintains the MCP servers of Hermes, i.e. the `mcp_servers` section of
+`config.yaml`: add, edit, turn on and off, test, delete.
+
+**Set up Home Assistant**
+
+1. In Home Assistant, add the **Model Context Protocol Server** integration and create a
+   long-lived access token in your profile under *Security*.
+2. In the Portal choose **🏠 Add Home Assistant**, check the address
+   (`http://<home-assistant>:8123/api/mcp`), paste the token, save. The address must be
+   reachable from the Hermes host.
+3. **🔍 Test** really connects and lists the tools it finds.
+4. **🔄 Restart gateway** so that Telegram and other running channels pick up the change.
+
+**How the Portal handles tokens**
+
+- A new token goes into Hermes' `.env`; `config.yaml` only holds a reference (the same
+  notation `hermes mcp add` uses).
+- Stored secrets never leave the Hermes host. The UI only shows `••••••`; leave it as it is
+  to keep the old value.
+- Only the affected lines are changed, comments stay. The previous version is kept next to
+  it as `config.yaml.portal-bak`. Note: if it held a token in plain text, so does this backup.
+
+> ⚠️ The Portal has no login of its own. Anyone who can open it can also add MCP servers,
+> and those with their own command run on the Hermes host. Do not expose it publicly.
+
+---
+
 ### 🎤 Microphone in the chat
 
 **Browsers only allow the microphone over HTTPS or on `localhost`.** If you open
@@ -355,6 +432,9 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 - **New language** → drop a `<code>.json` into `_wiki_server/i18n/` (see
   existing `en.json` as template) and open a PR — appears automatically in
   the language switcher
+- **Tests** → `pip install -r requirements-dev.txt`, then `python -m pytest`. They
+  simulate Hermes, so no Hermes installation or network is needed; GitHub runs them on
+  every push to `main` and every pull request
 - **Code contributions** → fork, branch, PR. See `CONTRIBUTING.md` (TBD).
 
 ---
@@ -362,6 +442,9 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 ## 🔐 License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
+
+The idea for live answers via the gateway, the Kanban page, MCP management and tests came
+from the fork by [BWC4WIFE](https://github.com/BWC4WIFE/Hermes-Portal). Thank you!
 
 ---
 

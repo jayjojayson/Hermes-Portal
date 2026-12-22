@@ -3466,6 +3466,111 @@ def api_references_delete(url_key):
 
 
 # ======================================================================
+# MCP-SERVER  (v1.4.9) – Logik: siehe :mod:`hermes_mcp`
+# ======================================================================
+
+import hermes_mcp as _mcp
+
+
+def _mcp_call(fn, *args, **kwargs):
+    try:
+        return jsonify(fn(*args, **kwargs))
+    except _mcp.McpError as ex:
+        return jsonify({"error": str(ex)}), 400
+
+
+@app.route("/api/mcp", methods=["GET", "POST"])
+def api_mcp():
+    """GET: Liste mit verdeckten Geheimnissen. POST: Server anlegen oder ändern."""
+    if request.method == "GET":
+        return _mcp_call(_mcp.list_servers)
+    d = request.get_json(silent=True) or {}
+    return _mcp_call(_mcp.save_server, d.get("name"), d.get("server"), create=bool(d.get("create")),
+                     token=str(d.get("token") or ""), clear_token=bool(d.get("clear_token")))
+
+
+@app.route("/api/mcp/<path:name>/<what>", methods=["POST"])
+def api_mcp_action(name, what):
+    if what == "toggle":
+        return _mcp_call(_mcp.toggle_server, name, bool((request.get_json(silent=True) or {}).get("enabled")))
+    if what == "delete":
+        return _mcp_call(_mcp.delete_server, name)
+    if what == "test":
+        return _mcp_call(_mcp.test_server, name)
+    return jsonify({"error": "Unbekannte Aktion"}), 404
+
+
+# ======================================================================
+# KANBAN  (v1.4.9) – Logik: siehe :mod:`hermes_kanban`
+# ======================================================================
+
+import hermes_kanban as _kanban
+
+
+def _kanban_call(fn, *args, **kwargs):
+    """Ruft eine Kanban-Funktion auf und macht aus Fehlern eine JSON-Antwort."""
+    try:
+        res = fn(*args, **kwargs)
+    except _kanban.KanbanError as ex:
+        status = {"invalid": 400, "state": 409, "unsupported": 501}.get(ex.code, 502)
+        return jsonify({"error": str(ex), "code": ex.code}), status
+    return jsonify(res if isinstance(res, dict) else {"ok": True})
+
+
+@app.route("/kanban/")
+def kanban_page():
+    return render_template("kanban.html")
+
+
+@app.route("/api/kanban")
+def api_kanban():
+    a = request.args
+    return _kanban_call(_kanban.overview, a.get("board", ""), a.get("sig", ""), a.get("db", ""))
+
+
+@app.route("/api/kanban/assignees")
+def api_kanban_assignees():
+    return _kanban_call(lambda b: {"assignees": _kanban.assignees(b)}, request.args.get("board", ""))
+
+
+@app.route("/api/kanban/boards", methods=["POST"])
+def api_kanban_board_create():
+    d = request.get_json(silent=True) or {}
+    return _kanban_call(_kanban.create_board, str(d.get("slug") or ""), str(d.get("name") or ""))
+
+
+@app.route("/api/kanban/tasks", methods=["POST"])
+def api_kanban_create():
+    d = request.get_json(silent=True) or {}
+    return _kanban_call(_kanban.create, str(d.get("title") or ""), str(d.get("body") or ""),
+                        str(d.get("assignee") or ""), bool(d.get("triage")), board=str(d.get("board") or ""))
+
+
+@app.route("/api/kanban/tasks/<task_id>")
+def api_kanban_task(task_id):
+    return _kanban_call(_kanban.detail, task_id, request.args.get("board", ""))
+
+
+@app.route("/api/kanban/tasks/<task_id>/log")
+def api_kanban_task_log(task_id):
+    return _kanban_call(lambda t, b: {"log": _kanban.log(t, b)}, task_id, request.args.get("board", ""))
+
+
+@app.route("/api/kanban/tasks/<task_id>/<what>", methods=["POST"])
+def api_kanban_task_change(task_id, what):
+    """``action`` {action, text}, ``comment`` {text} oder ``assign`` {assignee}."""
+    d = request.get_json(silent=True) or {}
+    board, text = str(d.get("board") or ""), str(d.get("text") or "")
+    if what == "action":
+        return _kanban_call(_kanban.act, task_id, str(d.get("action") or ""), text, board)
+    if what == "comment":
+        return _kanban_call(_kanban.comment, task_id, text, board)
+    if what == "assign":
+        return _kanban_call(_kanban.assign, task_id, str(d.get("assignee") or ""), board)
+    return jsonify({"error": "Unbekannte Aktion"}), 404
+
+
+# ======================================================================
 # Chat (User ↔ Hermes-Agent) – arbeitet direkt auf den Hermes-Sessions
 # ======================================================================
 # Seit v1.4.1 zeigt der Chat die echten Sessions aus Hermes' ``state.db``
@@ -3473,6 +3578,7 @@ def api_references_delete(url_key):
 # eigenen Portal-Datenbank. Logik: siehe :mod:`hermes_chat`.
 
 import hermes_chat as _hchat
+import hermes_live as _hlive
 
 # Anhänge aus dem Chat landen im Austausch-Ordner auf dem Agent-Host, damit
 # Hermes sie auch im SSH-Mode direkt lesen kann.
@@ -3726,7 +3832,24 @@ def api_chat_job(job_id):
     job = _hchat.get_job(job_id)
     if not job:
         return jsonify({"error": "Job nicht gefunden"}), 404
-    return jsonify(job.to_dict())
+    since = request.args.get("since", type=int)
+    return jsonify(job.to_dict() if since is None else job.to_dict_live(since))
+
+
+@app.route("/api/chat/jobs/<job_id>/answer", methods=["POST"])
+def api_chat_job_answer(job_id):
+    """Antwort auf eine Rückfrage. Body: ``{ask, choice}`` oder ``{ask, answers: {qid: text}}``."""
+    data = request.get_json(silent=True) or {}
+    err = _hchat.answer_job(job_id, str(data.get("ask") or ""), data)
+    return (jsonify({"error": err}), 409) if err else jsonify({"ok": True})
+
+
+@app.route("/api/chat/live")
+def api_chat_live():
+    """Welcher Weg wird für Antworten benutzt? ``transport``: ws, stdio oder cli."""
+    info = _hlive.detect(refresh=request.args.get("refresh") == "1")
+    return jsonify({"transport": info["transport"], "live": info["transport"] != "cli",
+                    "reason": info.get("reason", ""), "enabled": bool(cfg.get("chat_live", True))})
 
 
 @app.route("/api/chat/jobs/<job_id>/stop", methods=["POST"])

@@ -20,7 +20,7 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from threading import RLock
+from threading import RLock, Thread
 from typing import Any, Iterable, Iterator, List, Optional, Tuple
 
 try:
@@ -187,6 +187,139 @@ class _SSHProcessHandle(ProcessHandle):
                 pass
 
 
+class StreamHandle:
+    """Laufender Prozess mit offenem stdin/stdout (z. B. Hermes' Gateway-Protokoll).
+
+    ``read()`` blockiert, bis Daten da sind, und liefert ``b""`` am Ende.
+    ``close()`` schließt stdin (Hermes beendet sich dann selbst sauber) und
+    beendet den Prozess nach einer Gnadenfrist hart.
+    """
+
+    def __init__(self) -> None:
+        self._stderr = b""
+
+    def write(self, data: bytes) -> None:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+    def read(self) -> bytes:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+    def close(self, grace: float = 6.0, wait: bool = False) -> None:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+    def stderr_tail(self) -> str:
+        return self._stderr.decode("utf-8", errors="replace").strip()
+
+
+class _LocalStream(StreamHandle):
+    def __init__(self, proc: "subprocess.Popen"):
+        super().__init__()
+        self.proc = proc
+        Thread(target=self._drain, daemon=True, name="stream-stderr").start()
+
+    def _drain(self) -> None:
+        try:
+            while True:
+                chunk = os.read(self.proc.stderr.fileno(), 65536)
+                if not chunk:
+                    return
+                self._stderr = (self._stderr + chunk)[-8000:]
+        except (OSError, ValueError):
+            pass
+
+    def write(self, data: bytes) -> None:
+        self.proc.stdin.write(data)
+        self.proc.stdin.flush()
+
+    def read(self) -> bytes:
+        try:
+            return os.read(self.proc.stdout.fileno(), 65536)
+        except (OSError, ValueError):
+            return b""
+
+    def close(self, grace: float = 6.0, wait: bool = False) -> None:
+        import signal
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+
+        def _finish():
+            try:
+                self.proc.wait(grace)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+            for sig in ("SIGTERM", "SIGKILL"):
+                try:
+                    if hasattr(os, "killpg"):
+                        os.killpg(self.proc.pid, getattr(signal, sig))
+                    else:  # Windows
+                        self.proc.kill()
+                    self.proc.wait(4)
+                    return
+                except subprocess.TimeoutExpired:
+                    continue
+                except OSError:
+                    return
+        t = Thread(target=_finish, daemon=True, name="stream-close")
+        t.start()
+        if wait:
+            t.join(grace + 10)
+
+
+class _SSHStream(StreamHandle):
+    def __init__(self, backend: "_SSHBackend", chan):
+        super().__init__()
+        self._proc = _SSHProcessHandle(backend, chan)
+        self.chan = chan
+        Thread(target=self._drain, daemon=True, name="stream-stderr").start()
+
+    def _drain(self) -> None:
+        try:
+            while True:
+                chunk = self.chan.recv_stderr(65536)
+                if not chunk:
+                    return
+                self._stderr = (self._stderr + self._proc._parse_pid(chunk))[-8000:]
+        except Exception:
+            pass
+
+    def write(self, data: bytes) -> None:
+        self.chan.sendall(data)
+
+    def read(self) -> bytes:
+        try:
+            return self.chan.recv(65536)
+        except Exception:
+            return b""
+
+    def close(self, grace: float = 6.0, wait: bool = False) -> None:
+        try:
+            self.chan.shutdown_write()
+        except Exception:
+            pass
+
+        def _finish():
+            end = time.time() + grace
+            while time.time() < end:
+                if self.chan.exit_status_ready() or self.chan.closed:
+                    break
+                time.sleep(0.2)
+            else:
+                pid = self._proc.pid
+                if pid and pid > 0:
+                    self._proc.backend.run(["kill", "-TERM", str(pid)], timeout=10)
+            try:
+                self.chan.close()
+            except Exception:
+                pass
+        t = Thread(target=_finish, daemon=True, name="stream-close")
+        t.start()
+        if wait:
+            t.join(grace + 10)
+
+
 # ---------------------------------------------------------------------------
 # Backends
 # ---------------------------------------------------------------------------
@@ -297,6 +430,20 @@ class _LocalBackend:
             text=True, encoding="utf-8", errors="replace", cwd=cwd, **kwargs,
         )
         return _LocalProcessHandle(proc)
+
+    def open_stream(self, argv: List[str], *, cwd: Optional[str] = None) -> StreamHandle:
+        """Startet einen Prozess mit offenem stdin/stdout."""
+        kwargs: dict = {}
+        if os.name == "posix":
+            kwargs["start_new_session"] = True
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, cwd=cwd, **kwargs)
+        return _LocalStream(proc)
+
+    def open_tcp(self, host: str, port: int, timeout: float = 10.0):
+        """TCP-Verbindung zu einem Dienst auf dem Hermes-Host."""
+        import socket
+        return socket.create_connection((host, port), timeout=timeout)
 
     def statvfs(self, path: str) -> Optional[Tuple[int, int]]:
         try:
@@ -697,6 +844,30 @@ class _SSHBackend:
         chan = self._open_exec_channel(cmd, timeout=24 * 3600)
         return _SSHProcessHandle(self, chan)
 
+    def open_stream(self, argv: List[str], *, cwd: Optional[str] = None) -> StreamHandle:
+        """Startet einen Remote-Prozess mit offenem stdin/stdout."""
+        if not self._ensure_connected() or self._client is None:
+            raise RuntimeError(f"SSH nicht verbunden: {self._last_connect_error}")
+        inner = " ".join(shlex.quote(a) for a in argv)
+        cmd = f"echo {_PID_MARKER}$$ 1>&2; exec {inner}"
+        if cwd:
+            cmd = f"cd {shlex.quote(cwd)} && {{ {cmd}; }}"
+        return _SSHStream(self, self._open_exec_channel(cmd, timeout=24 * 3600))
+
+    def open_tcp(self, host: str, port: int, timeout: float = 10.0):
+        """TCP-Verbindung zu einem Dienst auf der Hermes-VM durch die SSH-Verbindung.
+
+        Es wird kein lokaler Port geöffnet; der Kanal verhält sich wie ein Socket.
+        """
+        if not self._ensure_connected() or self._client is None:
+            raise RuntimeError(f"SSH nicht verbunden: {self._last_connect_error}")
+        with self._lock:
+            transport = self._client.get_transport()
+            if transport is None:
+                raise RuntimeError("keine SSH-Verbindung")
+            return transport.open_channel("direct-tcpip", (host, port), ("127.0.0.1", 0),
+                                          timeout=timeout)
+
     def statvfs(self, path: str) -> Optional[Tuple[int, int]]:
         # Über df ausführen
         result = self.run(["df", "-Pk", path], timeout=10)
@@ -886,6 +1057,14 @@ class HermesClient:
     def spawn(self, argv: List[str], *, cwd: Optional[str] = None) -> ProcessHandle:
         """Startet einen stoppbaren Prozess (wirft bei Fehlern, z.B. Binary fehlt)."""
         return self._backend().spawn(argv, cwd=cwd)
+
+    def open_stream(self, argv: List[str], *, cwd: Optional[str] = None) -> StreamHandle:
+        """Startet einen Prozess, mit dem über stdin/stdout gesprochen wird."""
+        return self._backend().open_stream(argv, cwd=cwd)
+
+    def open_tcp(self, host: str, port: int, timeout: float = 10.0):
+        """Socket-artige Verbindung zu einem Dienst auf dem Hermes-Host."""
+        return self._backend().open_tcp(host, port, timeout)
 
     # --- JSON-Convenience ---------------------------------------------
     def read_json(self, path: str, default: Any = None) -> Any:

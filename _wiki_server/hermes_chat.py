@@ -31,6 +31,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from config import DATA_DIR, get_config
+import hermes_live
 from hermes_client import get_client
 
 
@@ -259,9 +260,11 @@ def act_messages(con, sid, limit):
             "truncated": truncated, "lineage": chain}
 
 
-def act_find(con, prompt_head):
+def act_find(con, prompt_head, max_age):
     rows = session_rows(con, limit=15)
     for r in rows:
+        if max_age and (r.get("started_at") or 0) < time.time() - max_age:
+            continue    # alte Session mit zufällig gleicher erster Nachricht
         if (r.get("preview") or "").strip()[:60] == prompt_head.strip()[:60]:
             return {"id": r["id"]}
     return {"id": None}
@@ -278,7 +281,7 @@ def main():
     elif action == "messages":
         res = act_messages(con, sys.argv[3], int(sys.argv[4]))
     elif action == "find":
-        res = act_find(con, sys.argv[3])
+        res = act_find(con, sys.argv[3], int(sys.argv[4]))
     else:
         res = {"error": "unbekannte Aktion"}
     print(json.dumps(res, ensure_ascii=False, default=str))
@@ -354,8 +357,10 @@ def get_messages(session_id: str, limit: int = 400) -> Dict[str, Any]:
     return _run_reader("messages", _db_path(), session_id, str(int(limit)))
 
 
-def find_session_for_prompt(prompt: str) -> Optional[str]:
-    res = _run_reader("find", _db_path(), prompt[:200], timeout=20)
+def find_session_for_prompt(prompt: str, started: float) -> Optional[str]:
+    """Sucht die Session, die seit ``started`` mit dieser Nachricht begonnen hat."""
+    age = time.time() - started + 10
+    res = _run_reader("find", _db_path(), prompt[:200], str(int(age)), timeout=20)
     return res.get("id") if isinstance(res, dict) else None
 
 
@@ -1035,6 +1040,10 @@ class ChatJob:
         self.error = ""
         self.started = time.time()
         self.finished: Optional[float] = None
+        self.live = hermes_live.LiveLog()   # Abschnitte der laufenden Antwort (v1.4.9)
+        self.live_pending = False           # Live-Verbindung im Aufbau, Session-ID kommt von dort
+        self.transport = "cli"              # cli | stdio | ws
+        self._turn: Optional[hermes_live.Turn] = None
         self._handle = None
         self._stop_requested = False
         self._last_find = 0.0
@@ -1045,8 +1054,14 @@ class ChatJob:
             "is_new": self.is_new, "reply": self.reply, "error": self.error,
             "message": self.message, "elapsed": round((self.finished or time.time()) - self.started, 1),
             "model": self.settings.get("model", ""),
-            "notices": list(self.notices),
+            "notices": list(self.notices), "transport": self.transport,
+            "waiting": bool(self._turn and self._turn.waiting()),
         }
+
+    def to_dict_live(self, since: int = 0) -> Dict[str, Any]:
+        """Wie :meth:`to_dict`, dazu die seit ``since`` geänderten Abschnitte."""
+        # Erst der Status, dann der Verlauf: So fehlt beim fertigen Job nie etwas.
+        return {**self.to_dict(), "live": self.live.since(since)}
 
 
 _JOBS: Dict[str, ChatJob] = {}
@@ -1083,7 +1098,8 @@ def _persist(job: "ChatJob") -> None:
     try:
         _JOB_DIR.mkdir(parents=True, exist_ok=True)
         data = job.to_dict()
-        data.update(pid=os.getpid(), started=job.started, finished=job.finished)
+        data.update(pid=os.getpid(), started=job.started, finished=job.finished,
+                    live=job.live.since(0))
         tmp = _JOB_DIR / (job.id + ".tmp%d" % os.getpid())
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(str(tmp), str(_job_file(job.id)))
@@ -1112,7 +1128,13 @@ class _SharedJob:
         d.update(status=self.status, session_id=self.session_id)
         if self.status == "running":
             d["elapsed"] = round(time.time() - self.started, 1)
+        d.pop("live", None)
         return d
+
+    def to_dict_live(self, since: int = 0) -> Dict[str, Any]:
+        live = self.data.get("live") or {"rev": 0, "segments": []}
+        return {**self.to_dict(), "live": {
+            "rev": live["rev"], "segments": [s for s in live["segments"] if s.get("rev", 0) > since]}}
 
 
 def _load_shared(job_id: str) -> Optional[_SharedJob]:
@@ -1179,13 +1201,13 @@ def get_job(job_id: str):
         job = _JOBS.get(job_id)
     if job is None:
         job = _load_shared(job_id)
-    if job and job.status == "running" and job.session_id is None:
+    if job and job.status == "running" and job.session_id is None and not getattr(job, "live_pending", False):
         # Neue Session: ID so früh wie möglich ermitteln, damit das Frontend
         # den Live-Verlauf und die Seitenleiste aktualisieren kann.
         now = time.time()
         if now - job.started > 3 and now - job._last_find > 5:
             job._last_find = now
-            sid = find_session_for_prompt(job.message)
+            sid = find_session_for_prompt(job.message, job.started)
             if sid and job.session_id is None:
                 job.session_id = sid
                 if isinstance(job, ChatJob):
@@ -1211,6 +1233,15 @@ def stop_job(job_id: str) -> bool:
         except Exception:
             pass
     return True
+
+
+def answer_job(job_id: str, ask_id: str, answer: Dict[str, Any]) -> Optional[str]:
+    """Antwort auf eine Rückfrage von Hermes. Liefert einen Fehlertext oder ``None``."""
+    job = get_job(job_id)
+    turn = getattr(job, "_turn", None)
+    if job is None or job.status != "running" or turn is None:
+        return "Diese Antwort läuft nicht mehr."
+    return turn.answer(ask_id, answer)
 
 
 def _build_argv(job: ChatJob, skip: frozenset = frozenset()) -> List[str]:
@@ -1277,6 +1308,8 @@ def _run_job(job: ChatJob) -> None:
     attempts = 0
     skip: set = set()
     try:
+        if hermes_live.run_turn(job, timeout, on_open=lambda: _mirror_live(job)):
+            return
         while True:
             attempts += 1
             try:
@@ -1331,7 +1364,7 @@ def _run_job(job: ChatJob) -> None:
             return
     finally:
         if job.session_id is None and job.status in ("done", "stopped"):
-            job.session_id = find_session_for_prompt(job.message)
+            job.session_id = find_session_for_prompt(job.message, job.started)
         if job.is_new and job.session_id:
             # Einstellungen und Titel (/new <titel>) an die neue Session hängen
             try:
@@ -1345,6 +1378,19 @@ def _run_job(job: ChatJob) -> None:
         job._handle = None
         _persist(job)
         _cleanup_jobs()
+
+
+def _mirror_live(job: ChatJob) -> None:
+    """Spiegelt den Live-Verlauf höchstens alle 2 s in den Schnappschuss."""
+    def _loop():
+        rev = -1
+        while job.status == "running":
+            if job.live.rev != rev:
+                rev = job.live.rev
+                _persist(job)
+            time.sleep(2.0)
+    _persist(job)
+    threading.Thread(target=_loop, daemon=True, name=f"chat-live-{job.id}").start()
 
 
 def start_job(message: str, session_id: Optional[str], cwd: Optional[str],

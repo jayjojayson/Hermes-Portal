@@ -52,6 +52,7 @@ DEFAULTS: Dict[str, Any] = {
     "show_news":      True,
     "show_briefing":  True,
     "show_aufgaben":  True,
+    "show_kanban":    True,
 
     # --- Sprache der UI -------------------------------------------------
     # Sprachen unter _wiki_server/i18n/<code>.json. Default 'en' weil es
@@ -82,6 +83,7 @@ DEFAULTS: Dict[str, Any] = {
                                                     # brauchen, bevor wir einen Timeout-Hinweis zeigen.
                                                     # Default: 5 min. LLM-Antworten mit Reasoning/Tools
                                                     # können länger dauern, gerade über SSH.
+    "chat_live":           True,                    # Antworten live über das Hermes-Gateway (v1.4.9)
     "chat_yolo":           False,                   # Hermes ohne Rückfragen Befehle ausführen lassen
                                                     # (``hermes --yolo``). Im Portal gibt es keine
                                                     # interaktive Freigabe – ohne Yolo lehnt Hermes

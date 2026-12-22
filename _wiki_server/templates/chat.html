@@ -802,6 +802,24 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 .chat-truncated { text-align: center; font-size: 0.75rem; color: var(--text-dim); }
 .typing-indicator .typing-elapsed { font-variant-numeric: tabular-nums; }
 
+/* Live-Antwort (v1.4.9) */
+.live-seg + .live-seg { margin-top: 8px; }
+.live-tool { font-size: 0.8rem; color: var(--text-dim); border: 1px solid var(--border); border-radius: 8px; }
+.live-tool > summary { cursor: pointer; padding: 5px 10px; overflow-wrap: anywhere; }
+.live-tool .tool-name { color: var(--accent); font-weight: 600; font-family: var(--mono); }
+.live-tool pre { margin: 0; padding: 6px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+.live-ask { border: 1px solid var(--warning); border-radius: 10px; padding: 10px 12px; }
+.live-ask.closed { border-color: var(--border); opacity: 0.8; }
+.live-ask-title { font-weight: 600; margin-bottom: 6px; }
+.live-ask pre { margin: 6px 0; padding: 8px 10px; background: var(--bg-tertiary); border-radius: 6px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+.live-ask-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.live-ask-buttons button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font: inherit; font-size: 0.85rem; }
+.live-ask-buttons button.primary, .live-ask-buttons button.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+.live-ask-buttons button.danger { border-color: var(--danger); color: var(--danger); }
+.live-ask-buttons button:disabled { opacity: 0.5; cursor: default; }
+.live-ask input { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
+.live-ask-note { margin-top: 6px; font-size: 0.8rem; color: var(--text-dim); }
+
 /* Datei-Baum: Werkzeugleiste + Aktionen pro Eintrag */
 .chat-files-toolbar {
     display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border);
@@ -899,7 +917,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
         <div class="chat-messages hidden" id="chat-messages"></div>
         <div class="typing-indicator" id="typing-indicator" style="margin: 0 20px 10px;">
             <div class="typing-dots"><span></span><span></span><span></span></div>
-            <span>{{ agent_name }} arbeitet … <span class="typing-elapsed" id="typing-elapsed"></span></span>
+            <span>{{ agent_name }} <span id="typing-label">{{ t('chat.live.working') }}</span> <span class="typing-elapsed" id="typing-elapsed"></span></span>
         </div>
 
         <div class="chat-scroll-fab" id="chat-scroll-fab" style="display:none;">
@@ -1154,6 +1172,7 @@ var state = {
     sessionMeta: null,
     truncated: false,
     job: null,              // laufender Job in DIESER Ansicht
+    live: null,             // Live-Verlauf der laufenden Antwort: {rev, el, body, nodes, texts}
     pendingText: null,      // gesendete, noch nicht in state.db sichtbare Nachricht
     localNotes: [],         // Fehler/Hinweise, die nur lokal angezeigt werden
     sharedRoot: '',         // absoluter Pfad des Arbeitsordners
@@ -1480,6 +1499,7 @@ function loadMessages(silent) {
             if (d.running_job && (!state.job || state.job.job_id !== d.running_job.job_id)) {
                 attachJob(d.running_job);
             }
+            trimRunningTurn();
             if (state.pendingText && lastUserMessageMatches(state.pendingText)) state.pendingText = null;
             updateHeader();
             if (!silent || state.messages.length !== prevCount) renderMessages(!silent);
@@ -1554,8 +1574,19 @@ function renderMessages(forceScroll) {
         el.appendChild(renderActivity(activity));
         activity = [];
     }
+    // Hinweise des Portals stehen dort, wo sie entstanden sind
+    var notes = state.localNotes.slice();
+    function flushNotes(ts) {
+        while (notes.length && (ts === undefined || notes[0].ts < ts)) {
+            flushActivity();
+            var note = notes.shift(), b = renderBubble('bot', note.text, note.ts);
+            b.classList.add('local');
+            el.appendChild(b);
+        }
+    }
     state.messages.forEach(function (m) {
         if (m.role === 'user') {
+            flushNotes(m.timestamp || 0);
             flushActivity();
             el.appendChild(renderBubble('user', m.content, m.timestamp));
         } else if (m.role === 'assistant') {
@@ -1569,14 +1600,12 @@ function renderMessages(forceScroll) {
         }
     });
     flushActivity();
+    if (state.pendingText || (state.live && state.live.el)) flushNotes();
     if (state.pendingText) {
         el.appendChild(renderBubble('user', state.pendingText, Date.now() / 1000));
     }
-    state.localNotes.forEach(function (n) {
-        var b = renderBubble('bot', n.text, n.ts);
-        b.classList.add('local');
-        el.appendChild(b);
-    });
+    if (state.live && state.live.el) el.appendChild(state.live.el);
+    flushNotes();
     if (!el.children.length) {
         el.innerHTML = '<div style="text-align:center;color:var(--text-dim);padding:40px;font-size:0.9rem;">' +
             escapeHtml(_T('chat.empty')) + '</div>';
@@ -1978,17 +2007,181 @@ function startJob(message) {
         });
 }
 
+// ---------------------------------------------------------------------
+//  Live-Antwort: Text, Tools und Rückfragen, während Hermes arbeitet (v1.4.9)
+// ---------------------------------------------------------------------
+var LIVE_POLL_MS = 400;
+
+function isLiveJob(job) { return !!job && !!job.transport && job.transport !== 'cli'; }
+
+// Solange live angezeigt wird, kommt der laufende Turn aus dem Live-Verlauf und
+// nicht zusätzlich aus der Datenbank (z. B. nach dem Neuladen der Seite).
+function trimRunningTurn() {
+    if (!jobRunningHere() || !isLiveJob(state.job)) return;
+    var head = (state.job.message || '').trim().slice(0, 200);
+    for (var i = state.messages.length - 1; i >= 0; i--) {
+        if (state.messages[i].role !== 'user') continue;
+        if ((state.messages[i].content || '').trim().indexOf(head) >= 0 &&
+            (state.messages[i].timestamp || 0) >= Date.now() / 1000 - (state.job.elapsed || 0) - 120) {
+            state.messages = state.messages.slice(0, i);
+        }
+        break;
+    }
+    state.pendingText = state.job.message;
+}
+
+function applyLive(live) {
+    if (!live || !live.segments) return;
+    if (!live.segments.length) return;
+    if (!state.live) {
+        var wrap = document.createElement('div');
+        wrap.className = 'message bot';
+        wrap.innerHTML = '<div class="message-avatar">🤖</div><div style="min-width:0"><div class="message-bubble md"></div></div>';
+        state.live = { rev: 0, el: wrap, body: wrap.querySelector('.message-bubble'), nodes: {}, texts: {} };
+        document.getElementById('chat-messages').appendChild(wrap);
+    }
+    var box = document.getElementById('chat-messages');
+    var nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 120;
+    live.segments.sort(function (a, b) { return a.i - b.i; }).forEach(function (seg) {
+        var node = state.live.nodes[seg.i];
+        if (!node) {
+            node = document.createElement(seg.kind === 'tool' || seg.kind === 'reasoning' ? 'details' : 'div');
+            state.live.nodes[seg.i] = node;
+            state.live.body.appendChild(node);
+        }
+        if (seg.kind === 'text') state.live.texts[seg.i] = seg.text;
+        renderLiveSegment(node, seg);
+    });
+    state.live.rev = live.rev;
+    if (nearBottom) scrollToBottom();
+    updateScrollFab();
+}
+
+function renderLiveSegment(node, seg) {
+    if (seg.kind === 'text' || seg.kind === 'note') {
+        node.className = 'live-seg';
+        node.innerHTML = renderMarkdown(seg.text.trim());
+        wireBubble(node);
+    } else if (seg.kind === 'reasoning') {
+        node.className = 'live-seg reasoning-block';
+        node.innerHTML = '<summary>💭 ' + escapeHtml(_T('chat.live.reasoning')) + '</summary><pre>' + escapeHtml(seg.text) + '</pre>';
+    } else if (seg.kind === 'tool') {
+        node.className = 'live-seg live-tool';
+        node.innerHTML = '<summary>' + (seg.done ? '✓' : '⏳') + ' <span class="tool-name">' + escapeHtml(seg.name) + '</span> ' +
+            escapeHtml(seg.info || '') + (seg.seconds ? ' · ' + seg.seconds.toFixed(1) + ' s' : '') + '</summary>' +
+            (seg.result ? '<pre>' + escapeHtml(seg.result) + '</pre>' : '');
+    } else if (seg.kind === 'ask') {
+        renderAsk(node, seg);
+    }
+}
+
+function renderAsk(node, seg) {
+    node.className = 'live-seg live-ask' + (seg.open ? '' : ' closed');
+    node.innerHTML = '';
+    function add(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text) e.textContent = text;
+        node.appendChild(e);
+        return e;
+    }
+    var approval = seg.type === 'approval';
+    add('div', 'live-ask-title', (approval ? '🔐 ' : '❓ ') + _T(approval ? 'chat.live.ask_approval' : 'chat.live.ask_question'));
+    if (approval) {
+        if (seg.command) add('pre', '', seg.command);
+        if (seg.text) add('div', '', seg.text);
+    }
+    var label = function (c) { var k = 'chat.live.' + c, v = _T(k); return v === k ? c : v; };
+    var fail = add('div', 'live-ask-note');
+    function send(body) {
+        node.querySelectorAll('button,input').forEach(function (b) { b.disabled = true; });
+        body.ask = seg.ask;
+        postJson('/api/chat/jobs/' + state.job.job_id + '/answer', body).catch(function (e) {
+            node.querySelectorAll('button,input').forEach(function (b) { b.disabled = false; });
+            fail.textContent = '⚠️ ' + e.message;
+        });
+    }
+    if (!seg.open) {
+        if (!approval) seg.questions.forEach(function (q) { node.insertBefore(document.createElement('div'), fail).textContent = q.question; });
+        fail.textContent = seg.answer === 'expired' ? _T('chat.live.expired')
+            : _T('chat.live.answered') + ' ' + (approval ? label(seg.answer) : seg.answer);
+        return;
+    }
+    if (approval) {
+        var row = add('div', 'live-ask-buttons');
+        ['once', 'session', 'always', 'deny'].concat(seg.choices).filter(function (c, i, a) {
+            return seg.choices.indexOf(c) >= 0 && a.indexOf(c) === i;
+        }).forEach(function (c) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label(c);
+            if (c === 'once') b.className = 'primary';
+            if (c === 'deny') b.className = 'danger';
+            b.onclick = function () { send({ choice: c }); };
+            row.appendChild(b);
+        });
+        return;
+    }
+    var answers = {}, inputs = [], single = seg.questions.length === 1;
+    var submit = function () {
+        inputs.forEach(function (i) { if (i.el.value.trim()) answers[i.qid] = i.el.value.trim(); });
+        send({ answers: answers });
+    };
+    seg.questions.forEach(function (q) {
+        add('div', '', q.question);
+        if (q.choices.length) {
+            var row = add('div', 'live-ask-buttons');
+            q.choices.forEach(function (c) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = c;
+                b.onclick = function () {
+                    answers[q.qid] = c;
+                    if (single) { send({ answers: answers }); return; }
+                    row.querySelectorAll('button').forEach(function (x) { x.classList.toggle('selected', x === b); });
+                };
+                row.appendChild(b);
+            });
+        }
+        var inp = add('input');
+        inp.type = 'text';
+        inp.placeholder = _T('chat.live.own_answer');
+        inp.onkeydown = function (ev) { if (ev.key === 'Enter' && single) { ev.preventDefault(); submit(); } };
+        inputs.push({ qid: q.qid, el: inp });
+    });
+    var foot = add('div', 'live-ask-buttons');
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = _T('chat.live.send');
+    ok.onclick = submit;
+    foot.appendChild(ok);
+}
+
+function liveText() {
+    if (!state.live) return '';
+    return Object.keys(state.live.texts).map(Number).sort(function (a, b) { return a - b; })
+        .map(function (k) { return state.live.texts[k].trim(); }).filter(Boolean).join('\n\n');
+}
+
+function dropLive() {
+    if (state.live && state.live.el.parentNode) state.live.el.parentNode.removeChild(state.live.el);
+    state.live = null;
+}
+
 function attachJob(job) {
+    dropLive();
     state.job = job;
     _pollCount = 0;
     _pollMisses = 0;
     _setSendButtonState('sending');
     updateTyping();
     clearTimeout(_pollTimer);
-    _pollTimer = setTimeout(pollJob, 1200);
+    _pollTimer = setTimeout(pollJob, isLiveJob(job) ? 50 : LIVE_POLL_MS);
 }
 
 function detachJob() {
+    dropLive();
     clearTimeout(_pollTimer);
     _pollTimer = null;
     state.job = null;
@@ -2017,10 +2210,12 @@ function pollJob() {
     var job = state.job;
     if (!job) return;
     _pollCount++;
-    api('/api/chat/jobs/' + job.job_id).then(function (j) {
+    api('/api/chat/jobs/' + job.job_id + '?since=' + (state.live ? state.live.rev : 0)).then(function (j) {
         if (state.job !== job) return;
         var wasNew = !state.sessionId;
         state.job = j;
+        applyLive(j.live);
+        document.getElementById('typing-label').textContent = _T(j.waiting ? 'chat.live.waiting' : 'chat.live.working');
         if (j.session_id && wasNew) {
             // Neue Session hat ihre ID bekommen → in die Ansicht übernehmen
             state.sessionId = j.session_id;
@@ -2031,6 +2226,11 @@ function pollJob() {
         }
         if (j.status === 'running') {
             // Zwischenstand (Tool-Aufrufe) live nachladen
+            if (isLiveJob(j) || j.elapsed < 8) {
+                // Live: nur Änderungen holen. Am Anfang steht der Weg noch nicht fest.
+                _pollTimer = setTimeout(pollJob, document.hidden ? 1500 : LIVE_POLL_MS);
+                return;
+            }
             if (state.sessionId && _pollCount % 3 === 0) loadMessages(true);
             _pollTimer = setTimeout(pollJob, 1500);
             return;
@@ -2103,7 +2303,13 @@ function finishJob(j) {
     if (!state.sessionId && j.session_id) state.sessionId = j.session_id;
     state.job = null;
     updateTyping();
+    var wasLive = !!state.live, partial = liveText();
     var after = function () {
+        dropLive();
+        var lastMsg = state.messages[state.messages.length - 1];
+        if (partial && j.status !== 'done' && lastMsg && lastMsg.role === 'user') {
+            addLocalNote(partial);      // abgebrochener Text steht nicht in Hermes' Datenbank
+        }
         (j.notices || []).forEach(function (n) { addLocalNote('ℹ️ ' + n); });
         if (j.status === 'error') {
             addLocalNote(j.error || '⚠️ Unbekannter Fehler');
@@ -2114,7 +2320,7 @@ function finishJob(j) {
             addLocalNote(j.reply);
         }
         state.pendingText = null;
-        renderMessages(true);
+        renderMessages(!wasLive);
     };
     loadSessions(true);
     afterAgentTurn();
