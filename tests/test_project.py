@@ -26,7 +26,7 @@ def test_neue_texte_sind_uebersetzt():
     table = json.loads((SERVER / "i18n" / "de.json").read_text(encoding="utf-8"))
     for name in ("kanban.html", "_settings_mcp.html", "chat.html"):
         text = (SERVER / "templates" / name).read_text(encoding="utf-8")
-        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|chat\.live)\.[\w.]*\w)['"]\)""", text))
+        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|chat\.(?:live|queue|resize))\.[\w.]*\w)['"]\)""", text))
         assert keys <= set(table), keys - set(table)
 
 

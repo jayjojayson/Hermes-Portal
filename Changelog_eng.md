@@ -16,6 +16,38 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.0] — 2026-12-22
+
+↔️ **Chat: resizable columns, message queue, answers no longer go missing.**
+
+### Added
+- **Chat / columns:** drag the dividing line of the session list and the explorer to make
+  them wider or narrower. The width is remembered, a double-click on the line restores
+  the default. With the line focused, ← and → work too.
+- **Chat / queue:** Enter now also works while Hermes is working. The message waits above
+  the input field and is sent as soon as Hermes is done. Until then you can edit or
+  remove it. After "Stop", an error or a switch to another session it stays paused until
+  you send it yourself.
+- **Chat / earlier messages:** ↑ and ↓ in the empty input field bring back your recent
+  messages of this session.
+- **Chat / drafts:** unfinished text stays with its session, even after switching or
+  reloading the page.
+
+Queue, earlier messages and drafts are modelled on the Hermes desktop app.
+
+### Changed
+- **Chat:** if the open session continues elsewhere (Telegram, terminal), the Portal
+  reloads the history on its own, after 30 seconds at the latest.
+
+### Fixed
+- **Chat:** the finished answer could be missing and only show up above your next message
+  once you had sent one. A late, older request overwrote the new history, and the Portal
+  did not check again after an answer had ended.
+- **Chat:** if sending failed, the text was lost. It is now back in the input field.
+- **Chat:** the arrow of the wiki sidebar covered text in the session list.
+
+---
+
 ## [1.4.9] — 2026-12-22
 
 📡 **Live answers in the chat, Kanban page, manage MCP servers in the Portal, automated tests.**

@@ -16,6 +16,38 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.0] — 2026-12-22
+
+↔️ **Chat: Spalten in der Breite ziehen, Warteschlange für Nachrichten, Antworten verschwinden nicht mehr.**
+
+### Added
+- **Chat / Spalten:** Session-Liste und Explorer lassen sich an ihrer Trennlinie breiter
+  und schmaler ziehen. Die Breite bleibt gemerkt, ein Doppelklick auf die Linie stellt
+  die Standardbreite wieder her. Mit dem Fokus auf der Linie gehen auch ← und →.
+- **Chat / Warteschlange:** Enter funktioniert jetzt auch, während Hermes arbeitet. Die
+  Nachricht wartet über dem Eingabefeld und wird gesendet, sobald Hermes fertig ist. Bis
+  dahin kannst du sie bearbeiten oder entfernen. Nach „Stopp“, einem Fehler oder einem
+  Wechsel der Session bleibt sie angehalten, bis du sie selbst losschickst.
+- **Chat / Frühere Nachrichten:** ↑ und ↓ im leeren Eingabefeld holen deine letzten
+  Nachrichten dieser Session zurück.
+- **Chat / Entwürfe:** Angefangener Text bleibt bei seiner Session, auch nach einem
+  Wechsel oder dem Neuladen der Seite.
+
+Warteschlange, frühere Nachrichten und Entwürfe sind der Hermes-Desktop-App nachempfunden.
+
+### Changed
+- **Chat:** Geht es in der geöffneten Session woanders weiter (Telegram, Terminal), lädt
+  das Portal den Verlauf selbst nach, spätestens nach 30 Sekunden.
+
+### Fixed
+- **Chat:** Die fertige Antwort konnte fehlen und erst nach der nächsten Nachricht
+  oberhalb davon auftauchen. Eine verspätete ältere Abfrage überschrieb den neuen
+  Verlauf, und nach dem Ende einer Antwort wurde nicht noch einmal nachgesehen.
+- **Chat:** Schlug das Senden fehl, war der Text weg. Er steht jetzt wieder im Eingabefeld.
+- **Chat:** Der Pfeil der Wiki-Seitenleiste verdeckte Text in der Session-Liste.
+
+---
+
 ## [1.4.9] — 2026-12-22
 
 📡 **Live-Antworten im Chat, Kanban-Seite, MCP-Server im Portal pflegen, automatische Tests.**

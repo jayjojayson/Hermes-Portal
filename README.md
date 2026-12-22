@@ -46,6 +46,8 @@ dark-mode web UI:
 - **💬 Chat** — Work with Hermes like in the desktop app:
   - 🗂️ Sidebar with your **Hermes sessions** (read from `~/.hermes/state.db`), grouped by day, with search — resume, ✎ rename, 🗑 delete
   - 📡 **Live answers:** text and tool calls appear while Hermes is working; approve commands and answer questions with one click ([more](#-live-answers-in-the-chat))
+  - ⏳ **Queue:** keep typing while Hermes is working; the message is sent afterwards. ↑/↓ brings back earlier messages, drafts are kept per session
+  - ↔️ Drag the session list and the explorer to the width you like (double-click the line to reset)
   - ⏹ Real stop button (stops the running Hermes process, local and SSH)
   - ⚙️ Tool calls and 💭 reasoning as collapsible blocks, Markdown replies with copyable code, clickable file paths
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview

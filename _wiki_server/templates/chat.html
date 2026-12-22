@@ -9,6 +9,7 @@
 body[data-page="chat"] .site-sidebar,
 body[data-page="chat"] .sidebar-toggle-btn,
 body[data-page="chat"] .sidebar-hover-strip,
+body[data-page="chat"] .sidebar-float-open-btn,
 html body[data-page="chat"] .has-sidebar,
 body[data-page="chat"] #site-sidebar {
     display: none !important;
@@ -59,7 +60,7 @@ html body[data-page="chat"] > .container {
 
 /* === Chat Session Sidebar === */
 .chat-sidebar {
-    width: 280px;
+    width: var(--chat-left, 280px);
     min-width: 32px;
     background: var(--surface);
     border-right: 1px solid var(--border);
@@ -101,6 +102,16 @@ html body[data-page="chat"] > .container {
 .chat-splitter:hover { background: var(--accent-primary); }
 body.chat-splitter-dragging { cursor: col-resize !important; user-select: none !important; }
 body.chat-splitter-dragging * { user-select: none !important; }
+
+/* Ziehgriffe an Session-Liste und Explorer (v1.5.0). Der Griff selbst ist 0 px
+   breit, die Greiffläche liegt über der Trennlinie. */
+.chat-col-resize { flex: 0 0 0; width: 0; position: relative; z-index: 6; outline: none; touch-action: none; }
+.chat-col-resize::before { content: ''; position: absolute; top: 0; bottom: 0; left: -3px; width: 9px; cursor: col-resize; }
+.chat-col-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 3px;
+    background: var(--accent); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.chat-col-resize:hover::after, .chat-col-resize:focus-visible::after, .chat-col-resize.dragging::after { opacity: 1; }
+.chat-sidebar.collapsed + .chat-col-resize, .chat-col-resize.off { display: none; }
+body.chat-splitter-dragging .chat-sidebar { transition: none; }
 
 /* === Origimalbreite-Variablen für JS-Splitter === */
 .chat-area    { flex: var(--chat-flex, 1); }
@@ -225,7 +236,7 @@ body.chat-splitter-dragging * { user-select: none !important; }
 
 /* === Files-Spalte (3. Spalte – ein/ausklappbarer Tree) === */
 .chat-files-col {
-    width: 280px;
+    width: var(--chat-right, 280px);
     display: flex;
     flex-direction: column;
     border-left: 1px solid var(--border);
@@ -731,6 +742,7 @@ body[data-page="chat"] .footer {
     .send-btn { width: 36px; height: 36px; }
     .model-chip { max-width: 42vw; }
     .model-chip-name { min-width: 0; }
+    .chat-col-resize { display: none; }
     /* Seitenleisten legen sich über den Chat, statt ihn zusammenzudrücken */
     .chat-sidebar:not(.collapsed), .chat-files-col:not(.collapsed) {
         position: absolute; top: 0; bottom: 0; z-index: 60;
@@ -801,6 +813,17 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 .message.local .message-bubble { border-style: dashed !important; }
 .chat-truncated { text-align: center; font-size: 0.75rem; color: var(--text-dim); }
 .typing-indicator .typing-elapsed { font-variant-numeric: tabular-nums; }
+
+/* Warteschlange über dem Eingabefeld (v1.5.0) */
+.chat-queue { margin-bottom: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2);
+    padding: 6px 10px; font-size: 0.82rem; max-height: 30vh; overflow-y: auto; }
+.chat-queue-head { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 0.75rem; }
+.chat-queue-head span { flex: 1; }
+.chat-queue-item { display: flex; align-items: center; gap: 4px; padding-top: 4px; }
+.chat-queue-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-queue button { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--text-dim);
+    cursor: pointer; font: inherit; padding: 2px 8px; }
+.chat-queue button:hover { color: var(--accent); border-color: var(--accent); }
 
 /* Live-Antwort (v1.4.9) */
 .live-seg + .live-seg { margin-top: 8px; }
@@ -873,6 +896,9 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
         </div>
     </div>
 
+    <div class="chat-col-resize" data-col="left" role="separator" aria-orientation="vertical" tabindex="0"
+         title="{{ t('chat.resize.hint') }}" aria-label="{{ t('chat.resize.sessions') }}"></div>
+
     <!-- Chat Area -->
     <div class="chat-area" id="chat-area">
         <div class="chat-area-header">
@@ -929,12 +955,13 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 
         <!-- Input Section (immer sichtbar: ohne aktive Session startet Senden eine neue) -->
         <div class="chat-input-section" id="chat-input-section">
+            <div class="chat-queue hidden" id="chat-queue"></div>
             <div class="chat-input-box">
                 <div class="slash-popup hidden" id="slash-popup" role="listbox"></div>
                 <textarea class="chat-textarea" id="chat-textarea"
                     placeholder="{{ t('chat.placeholder') }}  (Enter = senden, Shift+Enter = neue Zeile, / = Befehle)"
-                    rows="1"
-                    oninput="autoResize(this); updateSlashPopup()"
+                    rows="1" autocomplete="off"
+                    oninput="autoResize(this); updateSlashPopup(); saveDraft()"
                     onkeydown="handleKeyDown(event)"></textarea>
                 <div class="mic-status hidden" id="mic-status" role="status"></div>
                 <div class="chat-tools">
@@ -1005,6 +1032,9 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
         </div>
         <div class="chat-editor-status" id="chat-editor-status">Bereit.</div>
     </div>
+
+    <div class="chat-col-resize" data-col="right" role="separator" aria-orientation="vertical" tabindex="0"
+         title="{{ t('chat.resize.hint') }}" aria-label="{{ t('chat.resize.files') }}"></div>
 
     <!-- Datei-Baum des Arbeitsordners -->
     <div class="chat-files-col" id="chat-files-col">
@@ -1178,6 +1208,9 @@ var state = {
     sharedRoot: '',         // absoluter Pfad des Arbeitsordners
     modelInfo: null,        // {global:{model,provider}, session:{model,provider,reasoning}, yolo}
     pendingSettings: {},    // /model bzw. /reasoning vor der ersten Nachricht einer neuen Session
+    sending: false,         // Nachricht ist unterwegs, der Job aber noch nicht bestätigt
+    lastJobId: '',          // zuletzt abgeschlossener Job (nicht noch einmal übernehmen)
+    queue: [],              // wartende Nachrichten: {sid, text, files, hold}
     pendingTitle: '',       // /new <titel> bzw. /title vor der ersten Nachricht
 };
 var pendingFiles = [];
@@ -1281,6 +1314,7 @@ function loadSessions(silent) {
             state.sessions = d.sessions || [];
             state.running = d.running || [];
             renderSessionList();
+            if (silent) refreshIfNewer();
         })
         .catch(function (e) {
             state.sessions = [];
@@ -1291,6 +1325,18 @@ function loadSessions(silent) {
                     'und die Verbindung zur Hermes-VM.</span></div>';
             }
         });
+}
+
+// Hat die offene Session neuere Beiträge als angezeigt (Hermes schreibt noch nach,
+// oder es ging in Telegram bzw. im Terminal weiter)? → Verlauf nachladen (v1.5.0)
+var _seenActive = 0;
+function refreshIfNewer() {
+    var s = findSession(state.sessionId);
+    if (!s || state.job || state.sending || !s.last_active || s.last_active === _seenActive) return;
+    var last = state.messages[state.messages.length - 1];
+    if (last && s.last_active <= (last.timestamp || 0) + 0.5) return;
+    _seenActive = s.last_active;
+    loadMessages(true);
 }
 
 // Herkunft: Telegram & andere Messenger vs. direkter Chat (CLI, Portal, Desktop)
@@ -1442,6 +1488,7 @@ function updateHeader() {
 }
 
 function showEmptyState() {
+    leaveDraft();
     state.sessionId = null;
     state.pendingSettings = {};
     state.pendingTitle = '';
@@ -1456,6 +1503,8 @@ function showEmptyState() {
     renderSessionList();
     updateTyping();
     updateScrollFab();
+    restoreDraft();
+    renderQueue();
 }
 
 function newSession() {
@@ -1468,12 +1517,15 @@ function newSession() {
 }
 
 function selectSession(sid) {
-    if (state.sessionId !== sid) {
+    var switched = state.sessionId !== sid;
+    if (switched) {
         detachJob();
         state.localNotes = [];
         state.pendingText = null;
+        leaveDraft();
     }
     state.sessionId = sid;
+    if (switched) { restoreDraft(); renderQueue(); }
     history.replaceState(null, '', '#session=' + encodeURIComponent(sid));
     document.getElementById('chat-empty').style.display = 'none';
     document.getElementById('chat-messages').classList.remove('hidden');
@@ -1483,30 +1535,46 @@ function selectSession(sid) {
     return loadMessages(false);
 }
 
+// Mehrere Abfragen können gleichzeitig laufen und sich überholen. Eine ältere darf
+// den neueren Stand nie überschreiben, sonst verschwindet die fertige Antwort
+// wieder, bis die nächste Nachricht den Verlauf neu lädt (v1.5.0).
+var _loadNo = 0, _loadShown = 0;
+
+// Liefert false, wenn der Verlauf nicht geladen werden konnte.
 function loadMessages(silent) {
     var sid = state.sessionId;
-    if (!sid) return Promise.resolve();
+    if (!sid) return Promise.resolve(true);
+    var no = ++_loadNo;
     var el = document.getElementById('chat-messages');
     if (!silent) el.innerHTML = '<div class="chat-files-empty">Lade Verlauf …</div>';
     return api('/api/chat/sessions/' + encodeURIComponent(sid) + '/messages')
         .then(function (d) {
-            if (state.sessionId !== sid) return;
-            var prevCount = state.messages.length;
+            if (state.sessionId !== sid || no < _loadShown) return true;
+            _loadShown = no;
+            var stamp = function () {
+                var l = state.messages[state.messages.length - 1];
+                return state.messages.length + ':' + (l ? l.id : '') + ':' + state.localNotes.length;
+            };
+            var before = stamp();
             state.messages = d.messages || [];
             state.sessionMeta = d.session || null;
             state.truncated = !!d.truncated;
             // Wurde die Seite neu geladen, während Hermes noch antwortet? → Job übernehmen
-            if (d.running_job && (!state.job || state.job.job_id !== d.running_job.job_id)) {
+            if (d.running_job && d.running_job.job_id !== state.lastJobId && (!state.job || state.job.job_id !== d.running_job.job_id)) {
                 attachJob(d.running_job);
             }
             trimRunningTurn();
             if (state.pendingText && lastUserMessageMatches(state.pendingText)) state.pendingText = null;
+            // Aus dem Job übernommene Antwort steht jetzt auch in Hermes' Datenbank
+            state.localNotes = state.localNotes.filter(function (n) { return !n.reply || !historyHasReply(n.text); });
             updateHeader();
-            if (!silent || state.messages.length !== prevCount) renderMessages(!silent);
+            if (!silent || stamp() !== before) renderMessages(!silent);
+            return true;
         })
         .catch(function (e) {
-            if (state.sessionId !== sid) return;
+            if (state.sessionId !== sid) return true;
             if (!silent) el.innerHTML = '<div class="chat-list-error">⚠️ ' + escapeHtml(e.message) + '</div>';
+            return false;
         });
 }
 
@@ -1541,6 +1609,7 @@ function deleteSession(sid) {
     if (!confirm('Session „' + sessionTitle(s) + '“ in Hermes endgültig löschen?\n\nDer Verlauf ist danach auch in der Hermes-CLI und Desktop-App weg.')) return;
     postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/delete', {})
         .then(function () {
+            state.queue = state.queue.filter(function (q) { return q.sid !== sid; });
             if (state.sessionId === sid) showEmptyState();
             loadSessions();
         })
@@ -1892,6 +1961,7 @@ function autoResize(ta) {
 
 function handleKeyDown(e) {
     if (slashPopupKey(e)) return;
+    if (recallKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         handleSendOrStop(true);
@@ -1903,9 +1973,9 @@ function jobRunningHere() {
 }
 
 function handleSendOrStop(fromKeyboard) {
-    if (jobRunningHere()) {
-        if (fromKeyboard) return;   // Enter während Hermes arbeitet: nichts tun
-        stopJob();
+    if (jobRunningHere() || state.sending) {
+        if (fromKeyboard) enqueueInput();   // Enter, während Hermes arbeitet: danach senden
+        else stopJob();
     } else {
         sendMessage();
     }
@@ -1954,7 +2024,14 @@ function sendMessage() {
     var files = pendingFiles.slice();
     ta.value = '';
     autoResize(ta);
+    saveDraft();
     clearFiles();
+    submitMessage(text, files);
+}
+
+function submitMessage(text, files) {
+    var sid = state.sessionId;
+    state.sending = true;
     _setSendButtonState('sending');
 
     var prep = files.length ? uploadAttachments(files) : Promise.resolve([]);
@@ -1965,12 +2042,185 @@ function sendMessage() {
             msg = (text ? text + '\n\n' : 'Bitte sieh dir diese Dateien an.\n\n') +
                   'Angehängte Dateien (auf dem Hermes-Host):\n' + list;
         }
+        // Inzwischen in eine andere Session gewechselt: nicht dorthin schicken
+        if (state.sessionId !== sid) { keepUnsent(sid, msg, []); return; }
         return startJob(msg);
     }).catch(function (e) {
+        keepUnsent(sid, text, files);
+        if (state.sessionId !== sid) return;
+        state.sending = false;
         _setSendButtonState('idle');
-        ta.value = text;
         addLocalNote('⚠️ Senden fehlgeschlagen: ' + e.message);
     });
+}
+
+// Nicht gesendeter Text geht nie verloren: zurück ins leere Eingabefeld, sonst
+// angehalten in die Warteschlange.
+function keepUnsent(sid, text, files) {
+    var ta = document.getElementById('chat-textarea');
+    if (state.sessionId === sid && !ta.value && !files.length) {
+        ta.value = text;
+        autoResize(ta);
+        saveDraft();
+        return;
+    }
+    state.queue.unshift({ sid: sid, text: text, files: files, hold: true });
+    renderQueue();
+}
+
+// ---------------------------------------------------------------------
+//  Warteschlange, frühere Nachrichten, Entwürfe – wie in der Hermes-Desktop-App (v1.5.0)
+// ---------------------------------------------------------------------
+function queueHere() {
+    return state.queue.filter(function (q) { return q.sid === state.sessionId; });
+}
+
+function enqueueInput() {
+    var ta = document.getElementById('chat-textarea');
+    var text = ta.value.trim();
+    if (!text && !pendingFiles.length) return;
+    if (text.charAt(0) === '/' && !pendingFiles.length) {
+        if (text.slice(0, 2) === '//') text = text.slice(1);
+        else {
+            if (text.toLowerCase() !== '/stop') { flashStatus(_T('chat.queue.no_command')); return; }
+            ta.value = '';
+            autoResize(ta);
+            saveDraft();
+            stopJob();
+            return;
+        }
+    }
+    state.queue.push({ sid: state.sessionId, text: text, files: pendingFiles.slice(), hold: false });
+    ta.value = '';
+    autoResize(ta);
+    saveDraft();
+    clearFiles();
+    renderQueue();
+}
+
+function holdQueue() {
+    queueHere().forEach(function (q) { q.hold = true; });
+    renderQueue();
+}
+
+// Nächste wartende Nachricht senden (immer nur eine, die übrigen folgen danach)
+function flushQueue() {
+    if (jobRunningHere() || state.sending) return;
+    var next = queueHere().filter(function (q) { return !q.hold; })[0];
+    if (!next) return;
+    state.queue.splice(state.queue.indexOf(next), 1);
+    renderQueue();
+    submitMessage(next.text, next.files);
+}
+
+function renderQueue() {
+    var box = document.getElementById('chat-queue'), list = queueHere();
+    box.innerHTML = '';
+    box.classList.toggle('hidden', !list.length);
+    if (list.length) {
+        var held = list.some(function (q) { return q.hold; });
+        var head = document.createElement('div');
+        head.className = 'chat-queue-head';
+        head.appendChild(document.createElement('span')).textContent = _T(held ? 'chat.queue.paused' : 'chat.queue.waiting');
+        if (held) {
+            var go = head.appendChild(document.createElement('button'));
+            go.type = 'button';
+            go.textContent = '▶ ' + _T('chat.queue.send');
+            go.onclick = function () {
+                queueHere().forEach(function (q) { q.hold = false; });
+                renderQueue();
+                flushQueue();
+            };
+        }
+        box.appendChild(head);
+        list.forEach(function (q) {
+            var row = document.createElement('div');
+            row.className = 'chat-queue-item';
+            var txt = row.appendChild(document.createElement('span'));
+            txt.className = 'chat-queue-text';
+            txt.textContent = (q.files.length ? '📎 ' + q.files.length + ' · ' : '') + q.text.replace(/\s+/g, ' ');
+            txt.title = q.text;
+            var button = function (icon, label, fn) {
+                var b = row.appendChild(document.createElement('button'));
+                b.type = 'button';
+                b.textContent = icon;
+                b.title = label;
+                b.setAttribute('aria-label', label);
+                b.onclick = function () { state.queue.splice(state.queue.indexOf(q), 1); fn(); renderQueue(); };
+            };
+            button('✎', _T('chat.queue.edit'), function () {
+                var ta = document.getElementById('chat-textarea');
+                ta.value = q.text + (ta.value.trim() ? '\n\n' + ta.value : '');
+                pendingFiles = pendingFiles.concat(q.files);
+                renderFilePreviews();
+                autoResize(ta);
+                saveDraft();
+                ta.focus();
+            });
+            button('✕', _T('chat.queue.remove'), function () { /* nur entfernen */ });
+            box.appendChild(row);
+        });
+    }
+    updateScrollFab();
+}
+
+// ↑/↓ im leeren Eingabefeld holt frühere Nachrichten dieser Session zurück
+var _recall = null;     // {list, i, text}
+function recallKey(e) {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+    var ta = e.target;
+    if (!_recall || ta.value !== _recall.text) {
+        if (ta.value || e.key === 'ArrowDown') return false;
+        var list = state.messages.filter(function (m) { return m.role === 'user' && (m.content || '').trim(); })
+            .map(function (m) { return m.content.trim(); });
+        if (state.pendingText) list.push(state.pendingText.trim());
+        list = list.filter(function (t, i) { return t !== list[i - 1]; });
+        if (!list.length) return false;
+        _recall = { list: list, i: list.length, text: '' };
+    }
+    e.preventDefault();
+    _recall.i = Math.max(0, Math.min(_recall.list.length, _recall.i + (e.key === 'ArrowUp' ? -1 : 1)));
+    _recall.text = _recall.list[_recall.i] || '';
+    ta.value = _recall.text;
+    if (!_recall.text) _recall = null;
+    autoResize(ta);
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    saveDraft();
+    return true;
+}
+
+// Angefangener Text bleibt bei seiner Session, auch nach dem Neuladen der Seite
+var DRAFTS_KEY = 'hermesChatDrafts';
+function readDrafts() {
+    try { return JSON.parse(localStorage.getItem(DRAFTS_KEY)) || {}; } catch (e) { return {}; }
+}
+function saveDraft() {
+    var d = readDrafts(), key = state.sessionId || 'new', text = document.getElementById('chat-textarea').value;
+    delete d[key];
+    if (text.trim()) d[key] = text.slice(0, 20000);
+    Object.keys(d).slice(0, -50).forEach(function (k) { delete d[k]; });
+    try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(d)); } catch (e) { /* Speicher voll oder gesperrt */ }
+}
+function leaveDraft() {     // beim Seitenstart gibt es noch nichts zu sichern
+    if (state.sessionId || document.getElementById('chat-textarea').value) saveDraft();
+}
+function restoreDraft() {
+    var ta = document.getElementById('chat-textarea');
+    ta.value = readDrafts()[state.sessionId || 'new'] || '';
+    _recall = null;
+    hideSlashPopup();
+    autoResize(ta);
+}
+
+// Neue Session hat ihre ID bekommen → Entwurf und Warteschlange mitnehmen
+function adoptSession(sid) {
+    var d = readDrafts();
+    delete d['new'];
+    try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ }
+    state.queue.forEach(function (q) { if (q.sid === null) q.sid = sid; });
+    state.sessionId = sid;
+    saveDraft();
+    renderQueue();
 }
 
 function uploadAttachments(files) {
@@ -1993,15 +2243,21 @@ function startJob(message) {
     var body = { session_id: sid, message: message };
     if (!sid) { body.settings = state.pendingSettings; body.title = state.pendingTitle; }
     return postJson('/api/chat/send', body)
-        .then(function (job) { attachJob(job); })
+        .then(function (job) { if (state.sessionId === sid) attachJob(job); })
         .catch(function (e) {
+            var busy = e.status === 409 && e.body && e.body.running_job;
+            if (state.sessionId !== sid) { keepUnsent(sid, message, []); return; }
             state.pendingText = null;
-            if (e.status === 409 && e.body && e.body.running_job) {
-                // Es läuft noch eine Antwort → an diese anhängen statt abzubrechen
-                addLocalNote('ℹ️ In dieser Session läuft noch eine Antwort – ich warte darauf. Deine neue Nachricht bitte danach erneut senden.');
+            state.sending = false;
+            if (busy) {
+                // Es läuft noch eine Antwort → an diese anhängen, die Nachricht folgt danach
+                state.queue.unshift({ sid: sid, text: message, files: [], hold: false });
+                renderQueue();
                 attachJob(e.body.running_job);
+                renderMessages(true);
                 return;
             }
+            keepUnsent(sid, message, []);
             _setSendButtonState('idle');
             addLocalNote('⚠️ ' + e.message);
         });
@@ -2172,12 +2428,17 @@ function dropLive() {
 function attachJob(job) {
     dropLive();
     state.job = job;
+    state.sending = false;
     _pollCount = 0;
     _pollMisses = 0;
     _setSendButtonState('sending');
     updateTyping();
     clearTimeout(_pollTimer);
     _pollTimer = setTimeout(pollJob, isLiveJob(job) ? 50 : LIVE_POLL_MS);
+    // Falls Hermes zur vorigen Nachricht noch etwas nachgetragen hat (v1.5.0)
+    setTimeout(function () {
+        if (state.job && state.job.job_id === job.job_id) loadMessages(true);
+    }, 4000);
 }
 
 function detachJob() {
@@ -2185,7 +2446,10 @@ function detachJob() {
     clearTimeout(_pollTimer);
     _pollTimer = null;
     state.job = null;
+    state.sending = false;
     state.pendingText = null;
+    clearTimeout(_settleTimer);
+    queueHere().forEach(function (q) { q.hold = true; });   // nicht ungesehen weitersenden
     _setSendButtonState('idle');
     updateTyping();
 }
@@ -2194,6 +2458,14 @@ function updateTyping() {
     var el = document.getElementById('typing-indicator');
     var running = jobRunningHere();
     el.classList.toggle('visible', !!running);
+    var ta = document.getElementById('chat-textarea');
+    if (running && !ta.dataset.idle) {
+        ta.dataset.idle = ta.placeholder;
+        ta.placeholder = _T('chat.queue.placeholder');
+    } else if (!running && ta.dataset.idle) {
+        ta.placeholder = ta.dataset.idle;
+        delete ta.dataset.idle;
+    }
     clearInterval(_elapsedTimer);
     if (running) {
         var start = Date.now() - (state.job.elapsed || 0) * 1000;
@@ -2218,7 +2490,7 @@ function pollJob() {
         document.getElementById('typing-label').textContent = _T(j.waiting ? 'chat.live.waiting' : 'chat.live.working');
         if (j.session_id && wasNew) {
             // Neue Session hat ihre ID bekommen → in die Ansicht übernehmen
-            state.sessionId = j.session_id;
+            adoptSession(j.session_id);
             state.pendingSettings = {};
             state.pendingTitle = '';
             history.replaceState(null, '', '#session=' + encodeURIComponent(j.session_id));
@@ -2300,12 +2572,19 @@ function finishJob(j) {
     clearTimeout(_pollTimer);
     _setSendButtonState('idle');
     var sid = state.sessionId || j.session_id;
-    if (!state.sessionId && j.session_id) state.sessionId = j.session_id;
+    if (!state.sessionId && j.session_id) adoptSession(j.session_id);
+    var message = (state.job && state.job.message) || j.message || '';
+    if (state.job) state.lastJobId = state.job.job_id;
     state.job = null;
     updateTyping();
     var wasLive = !!state.live, partial = liveText();
-    var after = function () {
+    var after = function (loaded) {
+        if (state.sessionId !== sid) return;    // inzwischen gewechselt
         dropLive();
+        if (loaded === false && message && !lastUserMessageMatches(message)) {
+            // Verlauf gerade nicht erreichbar: eigene Nachricht trotzdem stehen lassen
+            state.messages.push({ role: 'user', content: message, timestamp: Date.now() / 1000 - (j.elapsed || 0) });
+        }
         var lastMsg = state.messages[state.messages.length - 1];
         if (partial && j.status !== 'done' && lastMsg && lastMsg.role === 'user') {
             addLocalNote(partial);      // abgebrochener Text steht nicht in Hermes' Datenbank
@@ -2317,10 +2596,12 @@ function finishJob(j) {
             addLocalNote('⏹ Antwort abgebrochen.');
         } else if (j.reply && !lastAssistantMatches(j.reply)) {
             // Fallback: Hermes hat geantwortet, aber state.db zeigt es (noch) nicht
-            addLocalNote(j.reply);
+            addLocalNote(j.reply, true);
         }
         state.pendingText = null;
         renderMessages(!wasLive);
+        if (j.status !== 'done') holdQueue();
+        settleHistory(sid, message, j.status);
     };
     loadSessions(true);
     afterAgentTurn();
@@ -2333,6 +2614,41 @@ function finishJob(j) {
     }
 }
 
+// Nach dem Ende einer Antwort noch einmal nachsehen (v1.5.0): Hermes schreibt den
+// letzten Beitrag manchmal erst kurz danach in seine Datenbank oder arbeitet nach
+// einem Verbindungsabbruch weiter. Steht am Ende noch keine Antwort, bis zu 3 min lang.
+var _settleTimer = null;
+function settleHistory(sid, message, status) {
+    clearTimeout(_settleTimer);
+    var start = Date.now(), checks = 0;
+    var answered = function () {
+        var last = state.messages[state.messages.length - 1];
+        return !!last && last.role === 'assistant' && !!(last.content || '').trim() && !(last.tool_calls || []).length &&
+            (!message || lastUserMessageMatches(message));
+    };
+    var next = function () {
+        if (state.sessionId !== sid || state.job || state.sending) return;
+        var age = Date.now() - start;
+        // Wartende Nachrichten erst senden, wenn Hermes wirklich fertig ist
+        if (answered() || age > 30000) flushQueue();
+        if (state.sending) return;
+        if (checks >= 2 && (answered() || status === 'stopped' || age > 180000)) return;
+        _settleTimer = setTimeout(function () {
+            if (state.sessionId !== sid || state.job || state.sending) return;
+            checks++;
+            loadMessages(true).then(next);
+        }, age < 30000 ? 3000 : 10000);
+    };
+    next();
+}
+
+function historyHasReply(reply) {
+    var r = (reply || '').trim().slice(0, 120);
+    return state.messages.slice(-60).some(function (m) {
+        return m.role === 'assistant' && (m.content || '').trim().slice(0, 120) === r;
+    });
+}
+
 function lastAssistantMatches(reply) {
     var r = (reply || '').trim().slice(0, 120);
     for (var i = state.messages.length - 1; i >= 0; i--) {
@@ -2343,8 +2659,8 @@ function lastAssistantMatches(reply) {
     return false;
 }
 
-function addLocalNote(text) {
-    state.localNotes.push({ text: text, ts: Date.now() / 1000 });
+function addLocalNote(text, isReply) {
+    state.localNotes.push({ text: text, ts: Date.now() / 1000, reply: !!isReply });
     document.getElementById('chat-empty').style.display = 'none';
     document.getElementById('chat-messages').classList.remove('hidden');
     renderMessages(true);
@@ -2433,7 +2749,7 @@ function setYolo(want) {
 }
 
 // In einem anderen Tab geändert? Beim Zurückkehren neu laden.
-document.addEventListener('visibilitychange', function () { if (!document.hidden) loadModelInfo(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadModelInfo(); loadSessions(true); } });
 
 // ---- Denkstufe (v1.4.7) ----
 var REASONING_NAMES = { none: 'Aus', minimal: 'Minimal', low: 'Niedrig', medium: 'Mittel',
@@ -2863,8 +3179,7 @@ function runSlashCommand(text) {
         }
         if (!last) { addLocalNote('Keine vorherige Nachricht in dieser Session.'); return; }
         if (jobRunningHere()) { addLocalNote('⏳ Hermes arbeitet noch – erst `/stop`, dann `/retry`.'); return; }
-        _setSendButtonState('sending');
-        startJob(last);
+        submitMessage(last, []);
         return;
     }
     case '/stop':
@@ -3752,7 +4067,7 @@ function closeEditor() {
 }
 
 window.addEventListener('beforeunload', function (e) {
-    if (EDITOR_DIRTY) { e.preventDefault(); e.returnValue = ''; }
+    if (EDITOR_DIRTY || state.queue.length) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---------------------------------------------------------------------
@@ -3771,6 +4086,84 @@ function toggleFilesCol() {
     document.getElementById('chat-files-toggle-btn').textContent = col.classList.contains('collapsed') ? '‹' : '›';
     if (MONACO_EDITOR) MONACO_EDITOR.layout();
 }
+
+// Session-Liste und Explorer in der Breite ziehen (v1.5.0). Doppelklick stellt die
+// Standardbreite wieder her, mit dem Fokus auf dem Griff gehen auch ← und →.
+(function initColumnResize() {
+    var KEY = 'hermesChatCols', MIN = 180, MAX = 700, DEFAULT = 280, CHAT_MIN = 340;
+    var box = document.querySelector('.chat-container');
+    var cols = { left: document.getElementById('chat-sidebar'), right: document.getElementById('chat-files-col') };
+    var editor = document.getElementById('chat-editor-col');
+    var want = {};
+    try { want = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* Standardbreite */ }
+
+    function closed(c) { return cols[c].classList.contains('collapsed'); }
+    // Platz für beide Spalten, ohne den Chat (und den offenen Editor) zu erdrücken
+    function room() { return box.clientWidth - CHAT_MIN - (editor.classList.contains('open') ? 240 : 0); }
+    function clamp(v, max) { return Math.round(Math.max(MIN, Math.min(v, Math.max(MIN, Math.min(MAX, max))))); }
+
+    function apply() {
+        var w = { left: closed('left') ? 32 : clamp(want.left || DEFAULT, MAX), right: closed('right') ? 32 : clamp(want.right || DEFAULT, MAX) };
+        var over = w.left + w.right - room();
+        if (over > 0 && !isMobileView()) {      // kleines Fenster: beide geben nach, gemerkt bleibt der Wunsch
+            var share = closed('left') ? 0 : closed('right') ? 1 : w.left / (w.left + w.right);
+            if (!closed('left')) w.left = clamp(w.left - over * share, MAX);
+            if (!closed('right')) w.right = clamp(w.right - over * (1 - share), MAX);
+        }
+        ['left', 'right'].forEach(function (c) {
+            if (!closed(c)) box.style.setProperty('--chat-' + c, w[c] + 'px');
+            var grip = box.querySelector('.chat-col-resize[data-col="' + c + '"]');
+            grip.classList.toggle('off', closed(c));
+            grip.setAttribute('aria-valuenow', w[c]);
+            grip.setAttribute('aria-valuemin', MIN);
+            grip.setAttribute('aria-valuemax', MAX);
+        });
+        if (MONACO_EDITOR) MONACO_EDITOR.layout();
+    }
+    function setWidth(c, px) {
+        var other = c === 'left' ? 'right' : 'left';
+        want[c] = clamp(px, room() - cols[other].getBoundingClientRect().width);
+        apply();
+    }
+    function store() { try { localStorage.setItem(KEY, JSON.stringify(want)); } catch (e) { /* ignore */ } }
+
+    box.querySelectorAll('.chat-col-resize').forEach(function (grip) {
+        var c = grip.getAttribute('data-col'), dir = c === 'left' ? 1 : -1, from = null;
+        grip.addEventListener('pointerdown', function (ev) {
+            if (ev.button) return;
+            from = { x: ev.clientX, w: cols[c].getBoundingClientRect().width };
+            grip.setPointerCapture(ev.pointerId);
+            grip.classList.add('dragging');
+            document.body.classList.add('chat-splitter-dragging');
+            ev.preventDefault();
+        });
+        grip.addEventListener('pointermove', function (ev) {
+            if (from && ev.clientX !== from.x) { from.moved = true; setWidth(c, from.w + dir * (ev.clientX - from.x)); }
+        });
+        var end = function () {
+            if (!from) return;
+            if (from.moved) store();
+            from = null;
+            grip.classList.remove('dragging');
+            document.body.classList.remove('chat-splitter-dragging');
+        };
+        grip.addEventListener('pointerup', end);
+        grip.addEventListener('pointercancel', end);
+        grip.addEventListener('dblclick', function () { delete want[c]; store(); apply(); });
+        grip.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+            ev.preventDefault();
+            setWidth(c, cols[c].getBoundingClientRect().width + dir * (ev.key === 'ArrowRight' ? 20 : -20));
+            store();
+        });
+    });
+    var watch = new MutationObserver(apply);
+    [cols.left, cols.right, editor].forEach(function (el) { watch.observe(el, { attributes: true, attributeFilter: ['class'] }); });
+    window.addEventListener('resize', apply, { passive: true });
+    cols.left.style.transition = 'none';    // gemerkte Breite beim Start nicht einfahren lassen
+    apply();
+    setTimeout(function () { cols.left.style.transition = ''; }, 300);
+})();
 
 (function initChatSplitter() {
     var splitter = document.getElementById('chat-splitter');

@@ -3,6 +3,17 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.0
+
+- **↔️ Spalten im Chat ziehen:** Session-Liste und Explorer breiter oder
+  schmaler ziehen. Doppelklick auf die Linie setzt die Breite zurück.
+- **⏳ Warteschlange:** Weiterschreiben, während Hermes arbeitet. Die
+  Nachricht wird danach automatisch gesendet.
+- **⌨️ ↑/↓ holt frühere Nachrichten zurück**, Entwürfe bleiben pro Session
+  erhalten.
+- **🛠 Behoben:** Die fertige Antwort konnte fehlen, bis man die nächste
+  Nachricht schickte.
+
 ## 1.4.9
 
 - **📡 Live-Antworten im Chat:** Text und Tool-Aufrufe erscheinen, während

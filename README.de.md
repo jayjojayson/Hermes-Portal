@@ -48,6 +48,8 @@ zur Verfügung:
 - **💬 Chat** — Arbeiten mit Hermes wie in der Desktop-App:
   - 🗂️ Seitenleiste mit deinen **Hermes-Sessions** (aus `~/.hermes/state.db`), nach Tagen gruppiert, mit Suche — fortsetzen, ✎ umbenennen, 🗑 löschen
   - 📡 **Live-Antworten:** Text und Tool-Aufrufe erscheinen, während Hermes arbeitet; Freigaben und Rückfragen beantwortest du mit einem Klick ([mehr](#-live-antworten-im-chat))
+  - ⏳ **Warteschlange:** Weiterschreiben, während Hermes arbeitet; die Nachricht wird danach gesendet. ↑/↓ holt frühere Nachrichten zurück, Entwürfe bleiben pro Session erhalten
+  - ↔️ Session-Liste und Explorer in der Breite ziehbar (Doppelklick auf die Linie setzt zurück)
   - ⏹ Echter Stopp-Button (beendet den laufenden Hermes-Prozess, lokal und per SSH)
   - ⚙️ Tool-Aufrufe und 💭 Gedankengang als aufklappbare Blöcke, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
