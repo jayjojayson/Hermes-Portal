@@ -1125,6 +1125,27 @@
                     <span>{{ t('briefing.field.bvg_stop') }}</span>
                     <input id="app-briefing_bvg_stop" class="app-input" placeholder="900000100003">
                 </label>
+                <label class="app-field">
+                    <span>{{ t('briefing.field.weather_label') }}</span>
+                    <input id="app-briefing_weather_label" class="app-input" placeholder="Berlin">
+                </label>
+                <label class="app-field">
+                    <span>{{ t('briefing.field.crypto') }}</span>
+                    <input id="app-briefing_crypto" class="app-input" placeholder="bitcoin,ethereum">
+                </label>
+                <label class="app-field">
+                    <span>{{ t('briefing.field.hass_url') }}</span>
+                    <input id="app-briefing_hass_url" class="app-input" placeholder="http://homeassistant.local:8123">
+                </label>
+                <label class="app-toggle">
+                    <input type="checkbox" id="app-briefing_metals">
+                    <span>💎 <strong>{{ t('briefing.field.metals') }}</strong></span>
+                </label>
+                <label class="app-toggle" style="grid-column: 1 / -1;">
+                    <input type="checkbox" id="app-briefing_telegram">
+                    <span>✈️ <strong>{{ t('briefing.field.telegram') }}</strong><br>
+                        <small style="color:var(--text-secondary);">{{ t('briefing.field.telegram_hint') }}</small></span>
+                </label>
             </div>
         </div>
 
@@ -1134,12 +1155,25 @@
             <div style="margin-top:0.6rem;">
                 <button class="btn-sm btn-sm-secondary" onclick="addRssRow()">➕ Feed hinzufügen</button>
             </div>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0.75rem 0;">{{ t('settings.app.rss.hint') }}</p>
+            <div class="app-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:0.75rem;">
+                <label class="app-toggle">
+                    <input type="checkbox" id="app-news_filter_politics">
+                    <span>🚫 <strong>{{ t('settings.app.news_filter_politics') }}</strong></span>
+                </label>
+                <label class="app-toggle">
+                    <input type="checkbox" id="app-news_translate">
+                    <span>🌐 <strong>{{ t('settings.app.news_translate') }}</strong><br>
+                        <small style="color:var(--text-secondary);">{{ t('settings.app.news_translate_hint') }}</small></span>
+                </label>
+            </div>
         </div>
 
         <!-- Agent-Scripts: mitgelieferte blog_generator.py / daily_briefing.py
              one-click auf den Hermes-Agent kopieren. Beide Scripts lesen die
-             Portal-Settings via ENV-Variablen, also bleiben Änderungen an
-             RSS-Feeds/Wetter-Koordinaten auch ohne Script-Edit wirksam. -->
+             Portal-Settings aus portal_config.json, die das Portal beim
+             Speichern neben die Skripte legt (Cronjobs kennen keine ENV des
+             Portals). Änderungen wirken so ohne Script-Edit. -->
         <div class="settings-section">
             <div class="settings-section-title">🛠 {{ t('settings.app.agent_scripts.title') }}</div>
             <p style="font-size:0.88rem; color:var(--text-secondary); margin:0 0 0.75rem 0;">
@@ -1564,7 +1598,7 @@
                 <!-- Block 2: Token-Verbrauch heute -->
                 <div class="usage-block">
                     <div class="usage-block-title">🧮 Token-Verbrauch (<span id="usage-day-label">heute</span>)</div>
-                    <div class="usage-stats compact">
+                    <div class="usage-stats compact grid-3x2">
                         <div class="usage-stat-card compact">
                             <div class="stat-value" id="stat-tok-total">—</div>
                             <div class="stat-label">Total</div>
@@ -1580,6 +1614,10 @@
                         <div class="usage-stat-card compact">
                             <div class="stat-value" id="stat-tok-cache">—</div>
                             <div class="stat-label">Cache-Hits</div>
+                        </div>
+                        <div class="usage-stat-card compact" title="Anteil der Input-Tokens, die aus dem Prompt-Cache kamen (Cache-Hits ÷ Input)">
+                            <div class="stat-value" id="stat-tok-cache-eff">—</div>
+                            <div class="stat-label">Cache-Effizienz</div>
                         </div>
                         <div class="usage-stat-card compact">
                             <div class="stat-value" id="stat-tok-calls">—</div>
@@ -1640,17 +1678,17 @@
             <div style="margin-top:1.5rem; margin-bottom:0.5rem; font-size:0.82rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.05em;">🤖 Verbrauch nach Modell (<span id="usage-model-day">heute</span>)</div>
             <div id="usage-model-table" style="margin-bottom:1.5rem;"></div>
 
-            <!-- Token-Verlauf als Linien-Chart -->
+            <!-- Token-Verlauf: eine Stufe pro Stunde -->
             <div class="usage-chart-card">
                 <div class="usage-chart-head">
                     <h4>🧮 Token-Verlauf <span id="usage-chart-day">heute</span></h4>
                     <div class="usage-chart-legend">
-                        <span class="lg-dot lg-total"></span>Total
-                        <span class="lg-dot lg-in"></span>Input
-                        <span class="lg-dot lg-out"></span>Output
+                        <span><span class="lg-dot lg-total"></span>Total (Input + Output)</span>
+                        <span><span class="lg-dot lg-out"></span>davon Output</span>
                     </div>
                 </div>
                 <div id="usage-token-chart" class="usage-line-chart-wrap"></div>
+                <div class="usage-range-note" id="usage-chart-note"></div>
             </div>
 
             <!-- Token-Usage pro Stunde — gleiches Verhalten wie der
@@ -1735,6 +1773,9 @@
     #tab-content-usage .usage-stats.range-2x2 {
         grid-template-columns: repeat(2, 1fr);
     }
+    #tab-content-usage .usage-stats.grid-3x2 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     .usage-chart-card {
         padding: 14px 16px;
         border: 1px solid var(--border-color);
@@ -1755,9 +1796,8 @@
         display: inline-block; width: 8px; height: 8px; border-radius: 50%;
         margin-right: 4px; vertical-align: middle;
     }
-    .lg-total { background: #60a5fa; }
-    .lg-in    { background: #22c55e; }
-    .lg-out   { background: #f59e0b; }
+    .lg-total { background: #3b82f6; }
+    .lg-out   { background: #d97706; }
 
     .usage-date-nav {
         display: inline-flex; align-items: center; gap: 4px;
@@ -1779,8 +1819,26 @@
         color-scheme: dark;
     }
 
-    .usage-line-chart-wrap { width: 100%; }
-    .usage-line-chart-wrap svg { width: 100%; display: block; }
+    .usage-line-chart-wrap { width: 100%; min-height: 250px; position: relative; }
+    .usage-line-chart-wrap svg { display: block; }
+    .tc text { font-size: 10.5px; fill: var(--text-secondary); font-family: var(--mono); pointer-events: none; }
+    .tc text.tc-val { fill: var(--text-primary); }
+    .tc text.tc-val.peak { font-weight: 700; }
+    .tc-grid { stroke: var(--border-color); stroke-width: 1; opacity: 0.6; }
+    .tc-area { fill: #3b82f6; opacity: 0.2; }
+    .tc-line { fill: none; stroke: #3b82f6; stroke-width: 2; stroke-linejoin: round; }
+    .tc-line.out { stroke: #d97706; }
+    .tc-hover { fill: var(--text-primary); fill-opacity: 0; }
+    .tc-hover.on { fill-opacity: 0.08; }
+    .tc-tip {
+        position: absolute; top: 24px; pointer-events: none; z-index: 2;
+        background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color);
+        border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; box-shadow: 0 4px 14px var(--shadow);
+        display: flex; flex-direction: column; gap: 3px; white-space: nowrap;
+    }
+    .tc-tip[hidden] { display: none; }
+    .tc-tip span { display: flex; align-items: center; gap: 4px; color: var(--text-secondary); }
+    .tc-tip b { margin-left: auto; padding-left: 14px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 
     /* Kompakte Request-Balken (2-zeilig statt full-row) */
     #tab-content-usage .usage-mini-bars {
@@ -1973,10 +2031,12 @@ var APP_FIELDS = [
     'briefing_script','briefing_output',
     'briefing_github_user','briefing_weather_lat','briefing_weather_lon',
     'briefing_weather_tz','briefing_forum_rss','briefing_bvg_stop',
+    'briefing_weather_label','briefing_crypto','briefing_hass_url',
     'language'
 ];
 // Boolean-Felder (Checkboxen) werden separat gehandhabt
-var APP_BOOL_FIELDS = ['show_wiki', 'show_news', 'show_briefing', 'show_aufgaben', 'chat_yolo'];
+var APP_BOOL_FIELDS = ['show_wiki', 'show_news', 'show_briefing', 'show_aufgaben', 'chat_yolo',
+    'briefing_metals', 'briefing_telegram', 'news_filter_politics', 'news_translate'];
 
 function renderAppStatus(meta) {
     var banner = document.getElementById('app-status-banner');
@@ -2049,7 +2109,9 @@ function loadAgentScripts() {
         el.innerHTML = scripts.map(function(s) {
             var statusBadge = s.installed
                 ? '<span style="color:var(--success-color,#22c55e); font-size:0.78rem;">✓ ' +
-                    T('settings.app.agent_scripts.installed') + '</span>'
+                    T('settings.app.agent_scripts.installed') + '</span>' +
+                    (s.outdated ? ' <span style="color:var(--warning-color,#f59e0b); font-size:0.78rem;">● ' +
+                        T('settings.app.agent_scripts.outdated') + '</span>' : '')
                 : '<span style="color:var(--text-dim); font-size:0.78rem;">○ ' +
                     T('settings.app.agent_scripts.not_installed') + '</span>';
             var btnLabel = s.installed
@@ -2102,7 +2164,9 @@ function installAgentScript(key, alreadyExists) {
             alert(T('settings.app.agent_scripts.install_error') + ' ' + (res.data && res.data.error || res.data.message || ''));
             return;
         }
-        alert(T('settings.app.agent_scripts.install_ok').replace('%path%', res.data.target));
+        alert(T('settings.app.agent_scripts.install_ok').replace('%path%', res.data.target) +
+            (res.data.backup ? '\n\n' + T('settings.app.agent_scripts.backup').replace('%path%', res.data.backup) : '') +
+            (res.data.agent_config === 'failed' ? '\n\n⚠️ ' + T('settings.app.agent_scripts.sync_failed') : ''));
         loadAgentScripts();
     })
     .catch(function(e) {
@@ -2144,6 +2208,7 @@ function saveAppConfig() {
     })
     .then(function(r) { return r.json(); })
     .then(function(d) {
+        if (d.agent_config === 'failed') alert('⚠️ ' + window.t('settings.app.agent_scripts.sync_failed'));
         ['app-save-feedback', 'app-save-feedback-bottom'].forEach(function(id) {
             var fb = document.getElementById(id);
             if (fb) { fb.classList.add('show'); setTimeout(function(){ fb.classList.remove('show'); }, 1800); }
@@ -3071,6 +3136,11 @@ function loadUsage(date) {
         if (tokOut) tokOut.textContent = fmtNum(tok.total_out);
         if (tokCache) tokCache.textContent = fmtNum(tok.total_cache_hits);
         if (tokCalls) tokCalls.textContent = fmtNum(tok.total_calls);
+        var tokEff = document.getElementById('stat-tok-cache-eff');
+        if (tokEff) {
+            tokEff.textContent = tok.cache_efficiency == null ? '—'
+                : tok.cache_efficiency.toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' %';
+        }
         var hint = document.getElementById('usage-src-hint');
         if (hint) {
             hint.textContent = tok.error ? ('⚠️ ' + tok.error)
@@ -3106,10 +3176,17 @@ function loadUsage(date) {
             modelDiv.innerHTML = '<p style="color:var(--text-secondary);font-size:0.85rem;">Keine Daten für diesen Tag.</p>';
         }
 
-        // Token-Verlauf: SVG-Linien-Chart (Total / Input / Output)
+        // Token-Verlauf: Stufen-Chart, eine Stufe pro Stunde
         var tokChart = document.getElementById('usage-token-chart');
         if (tokChart && tok.hourly) {
-            tokChart.innerHTML = renderTokenLineChart(tok.hourly);
+            _usageChart = { hourly: tok.hourly, isToday: !!d.is_today };
+            drawTokenChart();
+        }
+        var chartNote = document.getElementById('usage-chart-note');
+        if (chartNote) {
+            chartNote.textContent = tok.source === 'sessions'
+                ? '⚠️ Stundenwerte geschätzt: Für diesen Tag kennt Hermes nur Summen pro Session. Sie stehen bei der Startstunde der Session.'
+                : (tok.source === 'log' ? 'Jede Stufe ist der Verbrauch einer Stunde, gezählt je API-Aufruf aus dem agent.log.' : '');
         }
     })
     .catch(function(e) {
@@ -3118,82 +3195,108 @@ function loadUsage(date) {
 }
 
 // ============================================================
-//  Token-Line-Chart (SVG, dependency-free)
+//  Token-Verlauf je Stunde (SVG, dependency-free)
 // ============================================================
-function renderTokenLineChart(hourly) {
-    var W = 720, H = 200;
-    var pad = { top: 12, right: 12, bottom: 26, left: 56 };
-    var w = W - pad.left - pad.right;
-    var h = H - pad.top - pad.bottom;
+var _usageChart = null;   // {hourly, isToday} für Neuzeichnen und Tooltip
 
-    // Werte je Stunde sammeln
-    var series = { total: [], in_: [], out: [] };
-    for (var i = 0; i < 24; i++) {
-        var hk = (i < 10 ? '0' + i : i) + ':00';
-        var d = hourly[hk] || { total: 0, in: 0, out: 0 };
-        series.total.push(d.total || 0);
-        series.in_.push(d.in    || 0);
-        series.out.push(d.out   || 0);
+function drawTokenChart() {
+    var wrap = document.getElementById('usage-token-chart');
+    if (!wrap || !_usageChart || !wrap.clientWidth) return;
+    wrap.innerHTML = renderTokenChart(_usageChart.hourly, _usageChart.isToday, wrap.clientWidth);
+    var svg = wrap.querySelector('svg'), tip = wrap.querySelector('.tc-tip'), hit = null;
+    function show(hour) {
+        if (hour === hit) return;
+        hit = hour;
+        svg.querySelectorAll('.tc-hover').forEach(function(r) {
+            r.classList.toggle('on', +r.getAttribute('data-h') === hour);
+        });
+        if (hour === null) { tip.hidden = true; return; }
+        var d = _usageChart.hourly[_hh(hour) + ':00'] || {};
+        tip.innerHTML = '<strong>' + _hh(hour) + ':00 – ' + _hh(hour + 1) + ':00</strong>' +
+            '<span>Total <b>' + fmtNum(d.total || 0) + '</b></span>' +
+            '<span>Input <b>' + fmtNum(d.in || 0) + '</b></span>' +
+            '<span><i class="lg-dot lg-out"></i>Output <b>' + fmtNum(d.out || 0) + '</b></span>' +
+            '<span>API Calls <b>' + fmtNum(d.calls || 0) + '</b></span>';
+        tip.hidden = false;
+        var col = svg.querySelector('.tc-hover[data-h="' + hour + '"]');
+        var x = +col.getAttribute('x') + col.getAttribute('width') / 2, w = tip.offsetWidth;
+        // Neben die Stunde setzen, damit ihr Balken sichtbar bleibt
+        tip.style.left = (x + w + 24 > wrap.clientWidth ? Math.max(0, x - w - 20) : x + 20) + 'px';
     }
-    var maxVal = Math.max(1,
-        Math.max.apply(null, series.total),
-        Math.max.apply(null, series.in_),
-        Math.max.apply(null, series.out));
-
-    function xAt(i) { return pad.left + (i * w) / 23; }
-    function yAt(v) { return pad.top + h - (v / maxVal) * h; }
-
-    function polyPath(arr) {
-        return arr.map(function(v, i) { return xAt(i) + ',' + yAt(v); }).join(' ');
-    }
-    function areaPath(arr) {
-        var top = arr.map(function(v, i) { return (i === 0 ? 'M' : 'L') + xAt(i) + ',' + yAt(v); }).join(' ');
-        return top + ' L' + xAt(23) + ',' + (pad.top + h) + ' L' + xAt(0) + ',' + (pad.top + h) + ' Z';
-    }
-
-    function fmtTick(n) {
-        if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
-        if (n >= 1e3) return (n/1e3).toFixed(0) + 'k';
-        return String(n);
-    }
-
-    // Y-Achsen-Gridlines + Labels (4 Linien)
-    var gridLines = '';
-    for (var g = 0; g <= 4; g++) {
-        var yy = pad.top + (h * g) / 4;
-        var val = Math.round(maxVal * (1 - g / 4));
-        gridLines += '<line x1="' + pad.left + '" y1="' + yy + '" x2="' + (pad.left + w) + '" y2="' + yy +
-            '" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"/>';
-        gridLines += '<text x="' + (pad.left - 6) + '" y="' + (yy + 3) +
-            '" text-anchor="end" font-size="10" fill="var(--text-secondary)" font-family="var(--mono)">' +
-            fmtTick(val) + '</text>';
-    }
-
-    // X-Achsen-Labels (alle 4h)
-    var xLabels = '';
-    for (var xi = 0; xi < 24; xi += 4) {
-        xLabels += '<text x="' + xAt(xi) + '" y="' + (H - 8) +
-            '" text-anchor="middle" font-size="10" fill="var(--text-secondary)" font-family="var(--mono)">' +
-            (xi < 10 ? '0' + xi : xi) + ':00</text>';
-    }
-
-    var svg =
-        '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" ' +
-        'role="img" aria-label="Token-Verlauf heute">' +
-            gridLines + xLabels +
-            // Total: gefüllter Bereich + Linie (blau)
-            '<path d="' + areaPath(series.total) + '" fill="rgba(96,165,250,0.18)"/>' +
-            '<polyline points="' + polyPath(series.total) +
-                '" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linejoin="round"/>' +
-            // Input: grüne Linie
-            '<polyline points="' + polyPath(series.in_) +
-                '" fill="none" stroke="#22c55e" stroke-width="1.6" stroke-linejoin="round" opacity="0.85"/>' +
-            // Output: gelbe Linie
-            '<polyline points="' + polyPath(series.out) +
-                '" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round" opacity="0.85"/>' +
-        '</svg>';
-    return svg;
+    svg.addEventListener('pointermove', function(e) {
+        var h = e.target.getAttribute && e.target.getAttribute('data-h');
+        show(h === null ? null : +h);
+    });
+    svg.addEventListener('pointerdown', function(e) {
+        var h = e.target.getAttribute && e.target.getAttribute('data-h');
+        if (h !== null) show(+h);
+    });
+    svg.addEventListener('pointerleave', function() { show(null); });
 }
+
+function _hh(n) { return (n < 10 ? '0' : '') + n; }
+
+// Runde Achsenschritte (1/2/2,5/5 × 10^n), damit die Skala lesbar ist
+function _niceMax(v, steps) {
+    var raw = Math.max(v, 1) / steps, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var f = [1, 2, 2.5, 5, 10].filter(function(m) { return m * mag >= raw; })[0];
+    return f * mag * steps;
+}
+
+// Stufen-Chart: Jede Stunde ist eine eigene Fläche. Eine durchgezogene Linie
+// zwischen Stundenwerten sähe nach stetigem Anstieg aus, den es nicht gab.
+function renderTokenChart(hourly, isToday, W) {
+    var H = 250, pad = { top: 24, right: 8, bottom: 26, left: 48 };
+    var w = W - pad.left - pad.right, h = H - pad.top - pad.bottom, slot = w / 24;
+    var nowHour = isToday ? new Date().getHours() : 23;
+    var rows = [], peak = 0;
+    for (var i = 0; i < 24; i++) {
+        var d = hourly[_hh(i) + ':00'] || {};
+        rows.push({ total: d.total || 0, out: d.out || 0 });
+        if (rows[i].total > rows[peak].total) peak = i;
+    }
+    var max = _niceMax(rows[peak].total, 4);
+    function yAt(v) { return pad.top + h - (v / max) * h; }
+    function xAt(i) { return pad.left + i * slot; }
+    function tick(n) {
+        var u = max >= 1e6 ? [1e6, 'M'] : max >= 1e3 ? [1e3, 'K'] : [1, ''];
+        return (n / u[0]).toLocaleString(undefined, { maximumFractionDigits: 2 }) + (n ? u[1] : '');
+    }
+    function step(key) {
+        var p = '';
+        for (var i = 0; i <= nowHour; i++) {
+            var y = yAt(rows[i][key]).toFixed(1);
+            p += (i ? 'L' : 'M') + xAt(i).toFixed(1) + ',' + y + 'L' + xAt(i + 1).toFixed(1) + ',' + y;
+        }
+        return p;
+    }
+    var out = '';
+    for (var g = 0; g <= 4; g++) {
+        var y = yAt(max * g / 4).toFixed(1);
+        out += '<line x1="' + pad.left + '" x2="' + (W - pad.right) + '" y1="' + y + '" y2="' + y + '" class="tc-grid"/>' +
+               '<text x="' + (pad.left - 6) + '" y="' + (+y + 3) + '" text-anchor="end">' + tick(max * g / 4) + '</text>';
+    }
+    var every = slot >= 34 ? 1 : (slot >= 17 ? 2 : 4);
+    for (var k = 0; k < 24; k++) {
+        if (k % every === 0) out += '<text x="' + xAt(k).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + _hh(k) + '</text>';
+        if (rows[k].total && (slot >= 40 || k === peak)) {
+            out += '<text class="tc-val' + (k === peak ? ' peak' : '') + '" x="' + (xAt(k) + slot / 2).toFixed(1) + '" y="' +
+                (yAt(rows[k].total) - 6).toFixed(1) + '" text-anchor="middle">' + fmtNum(rows[k].total) + '</text>';
+        }
+    }
+    var base = (pad.top + h).toFixed(1);
+    var hover = '';
+    for (var c = 0; c < 24; c++) {
+        hover += '<rect class="tc-hover" data-h="' + c + '" x="' + xAt(c).toFixed(1) + '" y="' + pad.top + '" width="' + slot.toFixed(1) + '" height="' + h + '"/>';
+    }
+    return '<svg class="tc" width="' + W + '" height="' + H + '" role="img" aria-label="Token-Verbrauch je Stunde. Spitze: ' +
+        fmtNum(rows[peak].total) + ' um ' + _hh(peak) + ' Uhr">' + out +
+        '<path class="tc-area" d="' + step('total') + 'L' + xAt(nowHour + 1).toFixed(1) + ',' + base + 'L' + xAt(0) + ',' + base + 'Z"/>' +
+        '<path class="tc-line" d="' + step('total') + '"/>' +
+        '<path class="tc-line out" d="' + step('out') + '"/>' + hover + '</svg><div class="tc-tip" hidden></div>';
+}
+
+window.addEventListener('resize', drawTokenChart, { passive: true });
 
 // --- Date-Navigation für Usage-Tab ---
 function usageOnDateChange() {

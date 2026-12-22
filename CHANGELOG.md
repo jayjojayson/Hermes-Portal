@@ -16,6 +16,53 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.4.7] — 2026-12-22
+
+🧠 **Denkstufe im Chat, News und Briefing mit deinen Feeds, bessere Spracheingabe.**
+
+### Added
+- **Chat / Modell:** Ein Klick auf den Modell-Chip öffnet jetzt „Modell und
+  Denkstufe“: Aus, Niedrig, Mittel, Hoch oder Extra hoch. Wahlweise nur für
+  die Session oder als Standard für alle. Der Chip zeigt die Stufe an. Pro
+  Session geht das ab Hermes 2026.8.3, als Standard auch mit älteren Versionen.
+- **Verbrauch:** Sechste Box „Cache-Effizienz“, also der Anteil der
+  Input-Token, die aus dem Cache kamen.
+- **Chat / Spracheingabe:** Liefert der Browser keinen Live-Text, wandelt
+  Hermes die Aufnahme nach dem Stoppen in Text um (Spracherkennung `stt` in
+  Hermes nötig). Eine Statuszeile zeigt, ob Ton ankommt.
+- **Einstellungen:** Neue Felder für Wetter-Ort, Krypto, Edelmetalle, Home
+  Assistant und Telegram im Briefing sowie Schalter für Politik-Filter und
+  Übersetzung der News.
+- **Agent-Skripte:** Hinweis, wenn das installierte Skript von der
+  mitgelieferten Version abweicht. Beim Überschreiben bleibt die alte Datei
+  als `.bak-<Zeitstempel>` erhalten.
+- **Doku:** Abschnitte zu Mikrofon (HTTPS oder localhost nötig) und Briefing.
+
+### Changed
+- **News und Briefing:** `blog_generator.py` und `daily_briefing.py` sind neu
+  geschrieben und laufen ohne Zusatzpakete und ohne Anpassung im Code. RSS und
+  Atom werden gelesen, defekte Feeds werden gemeldet statt den Lauf zu stoppen.
+- **Telegram** ist beim Briefing ab Werk aus und wird in den Einstellungen
+  eingeschaltet. Läufe aus dem Portal heraus senden nichts.
+- **Token-Verlauf heute:** Eine Stufe je Stunde mit Wert, Tooltip und
+  Hinweis, ob die Stunden exakt gezählt oder geschätzt sind.
+
+### Fixed
+- **News-Feeds:** Per Cronjob gestartete Skripte nutzten immer die
+  eingebauten Standard-Feeds statt der im Portal hinterlegten. Das Portal
+  legt die Einstellungen jetzt als `portal_config.json` neben die Skripte.
+- **News-Feeds:** Die Standard-Feeds „Heise KI“ und „Heise Smart Home“
+  lieferten eine Webseite statt eines Feeds. Die Adressen sind korrigiert.
+  Bereits gespeicherte alte Adressen funktionieren auch, denn zeigt eine URL
+  auf eine Webseite, nutzen die Skripte den dort verlinkten Feed.
+- **Chat / Mikrofon:** Die Fehlermeldung nennt jetzt die wirkliche Ursache,
+  zum Beispiel eine HTTP-Adresse, eine abgelehnte Freigabe oder ein fehlendes
+  Gerät. Abbrüche der Spracherkennung werden nicht mehr verschluckt, und die
+  Sprache folgt der Portal-Sprache.
+- **Chat:** Der Projektordner stand doppelt in der Eingabeleiste.
+
+---
+
 ## [1.4.6] — 2026-12-19
 
 📱 **Chat auf dem Handy: Eingabefeld komplett sichtbar.**

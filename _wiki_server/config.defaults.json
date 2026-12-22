@@ -33,11 +33,19 @@
   "briefing_weather_tz": "Europe/Berlin",
   "briefing_forum_rss": "",
   "briefing_bvg_stop": "",
+  "briefing_weather_label": "",
+  "briefing_crypto": "bitcoin,ethereum",
+  "briefing_metals": true,
+  "briefing_hass_url": "",
+  "briefing_telegram": false,
+
+  "news_filter_politics": true,
+  "news_translate": true,
 
   "rss_feeds": [
     { "name": "Heise News",       "url": "https://www.heise.de/rss/heise-atom.xml" },
-    { "name": "Heise KI",         "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz?view=atom" },
-    { "name": "Heise Smart Home", "url": "https://www.heise.de/thema/Smart-Home?view=atom" }
+    { "name": "Heise KI",         "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz.xml" },
+    { "name": "Heise Smart Home", "url": "https://www.heise.de/thema/Smart-Home.xml" }
   ],
 
   "bind_host": "0.0.0.0",

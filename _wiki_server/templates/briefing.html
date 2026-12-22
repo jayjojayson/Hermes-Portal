@@ -207,6 +207,7 @@ function saveBriefingConfig() {
     })
     .then(function(r) { return r.json(); })
     .then(function(d) {
+        if (d.agent_config === 'failed') alert('⚠️ ' + window.t('settings.app.agent_scripts.sync_failed'));
         var fb = document.getElementById('brf-save-feedback');
         if (fb) { fb.classList.add('show'); setTimeout(function() { fb.classList.remove('show'); }, 1800); }
     })

@@ -29,3 +29,16 @@ direkt in der Portal-UI unter `⚙️ Settings → 🛰️ App`.
 In der Portal-UI unter Settings → App den Pfad `/data/.ssh/id_ed25519` eintragen.
 Lege den Key in deinem HA `/addon_configs/<slug>/ssh/` ab, dann ist er im Container unter
 `/data/.ssh/` verfügbar (Volume-Mapping ist im `config.yaml` voreingestellt).
+
+## Mikrofon im Chat
+
+Browser erlauben das Mikrofon nur über **HTTPS** oder auf `localhost`. Öffnest du Home
+Assistant über eine Adresse wie `http://homeassistant.local:8123`, sperrt der Browser das
+Mikrofon, nicht das Portal. Eine Freigabe in den Website-Einstellungen reicht dann meist nicht.
+
+- **Dauerhaft:** Home Assistant über eine HTTPS-Adresse öffnen.
+- **Zum Testen in Chrome/Edge:** unter `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
+  deine Home-Assistant-Adresse eintragen, aktivieren und den Browser neu starten.
+
+Liefert der Browser keinen Live-Text, wandelt Hermes die Aufnahme nach dem Stoppen in Text um.
+Dafür muss in Hermes die Spracherkennung (`stt`) eingerichtet sein.

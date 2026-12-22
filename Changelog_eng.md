@@ -16,6 +16,53 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.4.7] — 2026-12-22
+
+🧠 **Reasoning level in the chat, news and briefing with your feeds, better voice input.**
+
+### Added
+- **Chat / model:** clicking the model chip now opens "Model and reasoning
+  level": off, low, medium, high or extra high, for this session only or as
+  the default for all. The chip shows the level. Per session needs Hermes
+  2026.8.3 or later, the default also works with older versions.
+- **Usage:** sixth box "Cache efficiency", the share of input tokens served
+  from the cache.
+- **Chat / voice input:** if the browser delivers no live text, Hermes
+  transcribes the recording when you stop (needs speech-to-text, `stt`, in
+  Hermes). A status line shows whether sound is arriving.
+- **Settings:** new briefing fields for weather place, crypto, precious
+  metals, Home Assistant and Telegram, plus switches for the political filter
+  and the translation of news.
+- **Agent scripts:** a hint when the installed script differs from the bundled
+  version. Overwriting keeps the old file as `.bak-<timestamp>`.
+- **Docs:** sections on the microphone (HTTPS or localhost required) and the
+  briefing.
+
+### Changed
+- **News and briefing:** `blog_generator.py` and `daily_briefing.py` are
+  rewritten and run without extra packages or code changes. RSS and Atom are
+  supported, and broken feeds are reported instead of stopping the run.
+- **Telegram** is off by default for the briefing and is enabled in the
+  settings. Runs started from the Portal send nothing.
+- **Token history today:** one step per hour with value, tooltip and a note
+  whether the hours are counted exactly or estimated.
+
+### Fixed
+- **News feeds:** scripts started by a cronjob always used the built-in default
+  feeds instead of the ones stored in the Portal. The Portal now puts the
+  settings next to the scripts as `portal_config.json`.
+- **News feeds:** the default feeds "Heise KI" and "Heise Smart Home" returned
+  a web page instead of a feed. The addresses are corrected. Old saved
+  addresses work too: if a URL points to a web page, the scripts use the feed
+  linked there.
+- **Chat / microphone:** the error message now names the actual cause, such as
+  an HTTP address, a denied permission or a missing device. Aborted speech
+  recognition is no longer swallowed, and the language follows the Portal
+  language.
+- **Chat:** the project folder was shown twice in the input bar.
+
+---
+
 ## [1.4.6] — 2026-12-19
 
 📱 **Chat on phones: the input box is fully visible.**

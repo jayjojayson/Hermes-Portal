@@ -50,7 +50,7 @@ zur Verfügung:
   - ⚙️ Tool-Aufrufe und 💭 Gedankengang als aufklappbare Blöcke, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
   - 📎 Anhänge landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
-  - 🎤 Spracheingabe (Browser Web Speech API) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
+  - 🎤 Spracheingabe (live im Browser, sonst schreibt Hermes mit; [braucht HTTPS oder localhost](#-mikrofon-im-chat)) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
   - 🧠 Zeigt das aktive Modell; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
   - ⌨️ Slash-Befehle mit Vorschlägen: `/new [titel]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` schickt Text mit „/“ unverändert)
   - ↑↓ Zum Anfang oder Ende eines Chats springen; Sessions öffnen beim neuesten Beitrag
@@ -407,7 +407,9 @@ die UI macht das.
 | `exchange_path`    | Austausch-Ordner auf dem Hermes-Host                   | `/mnt/austausch`   |
 | `hermes_home`      | Hermes-Konfig-Verzeichnis                              | `/root/.hermes`    |
 | `hermes_bin`       | Pfad/Name der hermes-CLI                               | `hermes`           |
-| `rss_feeds`        | Liste `{name, url}` für News-Seite                     | Heise-Defaults     |
+| `rss_feeds`        | Liste `{name, url}` für News und Briefing (RSS/Atom)   | Heise-Defaults     |
+| `news_filter_politics` | Politische Schlagzeilen aussortieren               | `true`             |
+| `news_translate`   | Fremdsprachige Meldungen übersetzen (MyMemory)         | `true`             |
 | `category_entity_label`  | Label für Wiki-Kategorie 1                       | `Entitäten`        |
 | `category_concept_label` | Label für Wiki-Kategorie 2                       | `Konzepte`         |
 
@@ -492,6 +494,8 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | POST | `/api/chat/model` |
 | GET | `/api/chat/models` |
 | GET | `/api/chat/picker/browse` |
+| GET | `/api/chat/reasoning` |
+| POST | `/api/chat/reasoning` |
 | POST | `/api/chat/send` |
 | GET | `/api/chat/sessions` |
 | POST | `/api/chat/sessions/<session_id>/delete` |
@@ -509,6 +513,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/chat/shared/stat` |
 | POST | `/api/chat/shared/upload` |
 | POST | `/api/chat/shared/write` |
+| POST | `/api/chat/transcribe` |
 | POST | `/api/chat/upload` |
 | GET | `/api/dashboard/status` |
 | GET | `/api/news` |
@@ -615,34 +620,75 @@ Die **News**-Seite im Portal zeigt Beiträge, die dein `blog_generator.py`
 auf dem Agent in `posts.json` schreibt. RSS-Quellen werden in
 **Settings → 🛰️ App → RSS feeds** verwaltet.
 
-**Setup in 2 Klicks (ab v1.3.0):**
+**Setup in 2 Schritten:**
 1. **Settings → 🛰️ App → „🛠 Agent-Skripte"** — Klick auf
-   *„Auf Agent installieren"* neben `blog_generator.py`. Portal
-   kopiert das mitgelieferte Skript lokal oder per SFTP auf den Agent.
-   Das Skript liest deine RSS-Feeds aus der `NEWS_RSS_FEEDS`-ENV-
-   Variable, die das Portal setzt — Änderungen in Settings wirken also
-   automatisch beim nächsten Cronjob-Lauf.
-2. **Cronjob auf dem Agent** — einen Cronjob anlegen, der den
-   Generator 3× täglich startet (morgens, mittags, abends —
-   `0 7,12,19 * * *`). Copy-Paste den Prompt direkt von der News-Seite
-   (*„⚙️ Damit Hermes die News auch generiert …"* aufklappen); im Kern:
+   *„Auf Agent installieren"* neben `blog_generator.py`. Das Portal
+   kopiert das mitgelieferte Skript lokal oder per SFTP. Eine vorhandene,
+   abweichende Datei bleibt als `blog_generator.py.bak-<Zeitstempel>` erhalten.
+2. **Cronjob auf dem Agent** — den Generator 3× täglich starten (morgens,
+   mittags, abends — `0 7,12,19 * * *`). Den Prompt gibt es auf der News-Seite
+   (*„⚙️ Damit Hermes die News auch generiert …"*):
 
 ```text
-Führe den Blog-Generator aus: python3 /mnt/austausch/wiki/blog/blog_generator.py
+Führe den News-Generator aus: python3 /mnt/austausch/wiki/blog/blog_generator.py
 
-Der Generator lädt RSS-Feeds, filtert politische Inhalte (is_political()
-Funktion), kategorisiert Nachrichten und erstellt automatisch Blog-Beiträge.
+Das Skript lädt die im Hermes Portal hinterlegten Feeds, sortiert die Meldungen
+und schreibt den Bericht. Führe es nur aus und ändere nichts daran.
 
-WICHTIG:
-- Keine politischen Nachrichten (Filter ist eingebaut)
-- Nutze nur bekannte Kategorien aus config.yaml
-- Führe das Script einfach aus, es erledigt alles automatisch
-
-Gib eine kurze Zusammenfassung aus, wie viele Beiträge erstellt wurden.
+Gib danach kurz aus, wie viele Meldungen aufgenommen wurden und welche Feeds
+Fehler gemeldet haben.
 ```
+
+**So kommen deine Feeds im Skript an (ab v1.4.7):** Bei jedem Speichern der
+Einstellungen legt das Portal eine `portal_config.json` neben das Skript.
+Damit gelten deine Feeds auch, wenn Hermes das Skript per Cronjob startet. Die
+Datei enthält keine Passwörter oder Tokens. RSS und Atom funktionieren beide.
+
+Unter der Feed-Liste gibt es zwei Schalter: *Politische Schlagzeilen aussortieren*
+(gilt auch fürs Briefing) und *Fremdsprachige Meldungen übersetzen* (Titel und
+Kurztext gehen dafür an den Dienst MyMemory). Beide sind ab Werk an.
 
 Wenn `posts.json` noch nicht existiert (frische Installation), zeigt die
 News-Seite einen freundlichen Hinweis statt eines Fehlers.
+
+## ☕ Briefing-Seite — dein Tagesüberblick
+
+`daily_briefing.py` wird genauso installiert (**Settings → 🛰️ App → 🛠
+Agent-Skripte**) und braucht auf dem Agent nur Python 3. Die Inhalte wählst du
+im selben Tab in den Briefing-Einstellungen. Abschnitte ohne Wert entfallen.
+
+| Einstellung | Wirkung |
+|-------------|---------|
+| Wetter-Koordinaten, Zeitzone, Ort | Wetter für deinen Standort |
+| GitHub-User, Forum-RSS, BVG-Haltestelle | Je ein eigener Abschnitt |
+| Krypto | CoinGecko-IDs, z. B. `bitcoin,ethereum` |
+| Edelmetalle | Gold und Silber an/aus |
+| Home-Assistant-Adresse | Fehler und verfügbare Updates; braucht `HASS_TOKEN` in `~/.hermes/.env` oder eine in Hermes eingerichtete Home-Assistant-Verbindung |
+| Telegram | Schickt bei Cronjob-Läufen eine Kurzfassung; braucht `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID` (oder `TELEGRAM_HOME_CHANNEL`) in `~/.hermes/.env`; ab Werk aus |
+
+Danach einen Cronjob anlegen, z. B. täglich um 7 Uhr (`0 7 * * *`), der
+`python3 /mnt/austausch/wiki/scripts/daily_briefing.py` startet.
+
+## 🎤 Mikrofon im Chat
+
+**Browser erlauben das Mikrofon nur über HTTPS oder auf `localhost`.** Öffnest du
+Home Assistant oder das Portal über eine Adresse wie
+`http://homeassistant.local:8123` oder `http://<ip>:8090`, sperrt der Browser das
+Mikrofon, nicht das Portal. Eine Freigabe in den Website-Einstellungen reicht
+dann meist nicht.
+
+- **Dauerhaft:** Home Assistant oder das Portal über eine HTTPS-Adresse öffnen.
+- **Schnell zum Testen in Chrome/Edge:** unter
+  `chrome://flags/#unsafely-treat-insecure-origin-as-secure` deine Adresse
+  eintragen (z. B. `http://homeassistant.local:8123`), aktivieren und den Browser
+  neu starten. Nur zum Testen gedacht, der Schutz für diese Adresse sinkt.
+
+**Mikrofon ist an, aber es erscheint kein Text?** Den Live-Text liefert die
+Spracherkennung des Browsers. In Chrome ist das ein Online-Dienst, manche Browser
+haben sie gar nicht. Der Chat nimmt deshalb parallel auf. Kommt kein Live-Text,
+wandelt Hermes die Aufnahme nach dem Stoppen in Text um. Dafür muss in Hermes die
+Spracherkennung (`stt`) eingerichtet sein. Die Zeile unter der Eingabe zeigt, ob
+Ton ankommt und woran es sonst liegt.
 
 ---
 
@@ -654,7 +700,9 @@ News-Seite einen freundlichen Hinweis statt eines Fehlers.
 | SSH-Key wird abgelehnt | Auf dem Agent: `chmod 600 ~/.ssh/authorized_keys`, `chmod 700 ~/.ssh`, `chown -R root:root ~/.ssh`. |
 | Monaco-Editor leer im Chat | `python _wiki_server/scripts/fetch_monaco.py` erneut ausführen (nur bei Source-Install — Docker/Desktop bündeln Monaco bereits). |
 | Wiki-Seiten erscheinen nicht | `exchange_path` in Settings prüfen — muss auf den richtigen Share zeigen. |
-| News/RSS lädt nicht | Feed-URL im Browser testen; manche Feeds sind CORS-geschützt. |
+| News/RSS lädt nicht | Auf dem Agent `python3 <exchange_path>/wiki/blog/blog_generator.py` starten. Das Skript nennt jeden Feed mit Anzahl oder Fehler und ob die Feeds aus dem Portal kommen. |
+| News nutzen noch die alten Standard-Feeds | Skript unter **Settings → 🛰️ App → 🛠 Agent-Skripte** aktualisieren und die Einstellungen einmal speichern, damit `portal_config.json` daneben liegt. |
+| Mikrofon gesperrt oder kein Text erscheint | Siehe [Mikrofon im Chat](#-mikrofon-im-chat). |
 | Briefing aktualisiert sich nicht | `hermes cron list` auf dem Agent prüfen. |
 | Docker-Container startet nicht | `docker compose logs` — meist Port-8090-Konflikt oder Volume-Permissions. |
 | macOS PKG: „Beschädigt, kann nicht geöffnet werden" | `xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg` vor dem Doppelklick. |

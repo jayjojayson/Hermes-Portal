@@ -3,6 +3,18 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.4.7
+
+- **🧠 Denkstufe im Chat:** Klick auf den Modell-Chip, dann Aus, Niedrig,
+  Mittel, Hoch oder Extra hoch wählen.
+- **📰 News und Briefing nutzen deine Feeds** aus dem Portal, auch per
+  Cronjob. Bitte beide Skripte unter Settings → App → Agent-Skripte
+  aktualisieren. Telegram fürs Briefing dort bei Bedarf einschalten.
+- **🎤 Mikrofon:** Klare Meldung, woran es liegt (Browser erlauben es nur
+  über HTTPS oder localhost). Ohne Live-Text wandelt Hermes die Aufnahme um.
+- **📊 Verbrauch:** Neue Box „Cache-Effizienz“ und ein Token-Verlauf, der
+  den Verbrauch je Stunde zeigt.
+
 ## 1.4.6
 
 - **📱 Chat auf dem Handy:** Das Eingabefeld ist wieder komplett zu

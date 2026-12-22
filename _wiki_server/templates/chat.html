@@ -490,6 +490,8 @@ body.chat-splitter-dragging * { user-select: none !important; }
     animation: send-pulse 1.6s ease-in-out infinite;
 }
 
+.mic-status { font-size: 0.78rem; color: var(--text-dim); padding: 0 4px; }
+
 .hidden { display: none !important; }
 
 /* Markdown in messages */
@@ -589,13 +591,6 @@ body[data-page="chat"] .footer {
 .modal-btn.secondary { background: transparent; color: var(--text); }
 .modal-btn.secondary:hover { background: var(--surface2); }
 
-/* Shared folder status bar */
-.shared-folder-status {
-    font-size: 0.75rem; color: var(--accent); margin-top: 4px; padding: 4px 8px;
-    background: var(--accent-glow); border-radius: 4px; display: none;
-}
-.shared-folder-status.active { display: block; }
-
 /* ===== v1.4.2: Modell-Anzeige, /model-Picker, Slash-Befehle ===== */
 .chat-input-box { position: relative; }
 .model-chip {
@@ -623,6 +618,17 @@ body[data-page="chat"] .footer {
 .model-source-hint { margin-top: 6px; font-size: 0.76rem; color: var(--text-dim); }
 .model-scope { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.85rem; }
 .model-scope label { display: flex !important; gap: 6px; align-items: center; color: var(--text) !important; cursor: pointer; margin: 0 !important; }
+.reasoning-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.reasoning-label { font-size: 0.85rem; color: var(--text); }
+.reasoning-levels { display: flex; flex-wrap: wrap; gap: 4px; }
+.reasoning-levels button {
+    padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); font-size: 0.8rem; cursor: pointer;
+}
+.reasoning-levels button:hover { border-color: var(--accent); }
+.reasoning-levels button.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.reasoning-levels button:disabled { opacity: 0.5; cursor: default; }
+.reasoning-hint { flex-basis: 100%; font-size: 0.76rem; color: var(--text-dim); }
 .model-list { flex: 1; overflow-y: auto; min-height: 160px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; }
 .model-group-title {
     position: sticky; top: 0; z-index: 1; padding: 6px 12px; font-size: 0.74rem;
@@ -713,7 +719,7 @@ body[data-page="chat"] .footer {
     .chat-tools { flex-wrap: wrap; gap: 6px; }
     .chat-tools-left, .chat-tools-right { gap: 6px; }
     .chat-tools-right { margin-left: auto; min-width: 0; }
-    #exchange-btn, .shared-folder-status { display: none !important; }
+    #exchange-btn { display: none !important; }
     .tool-btn { width: 32px; height: 32px; }
     .send-btn { width: 36px; height: 36px; }
     .model-chip { max-width: 42vw; }
@@ -905,6 +911,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                     rows="1"
                     oninput="autoResize(this); updateSlashPopup()"
                     onkeydown="handleKeyDown(event)"></textarea>
+                <div class="mic-status hidden" id="mic-status" role="status"></div>
                 <div class="chat-tools">
                     <div class="chat-tools-left">
                         <button class="tool-btn" id="mic-btn" title="{{ t('chat.button.mic') }}"
@@ -916,7 +923,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                                 onclick="openPickerModal()">📁</button>
                         <button class="tool-btn tool-btn-text" id="exchange-btn"
                                 title="{{ t('chat.button.shared') }}"
-                                onclick="useExchangeFolder()">📂 {{ exchange_path.rsplit('/', 1)[-1] or exchange_path }}</button>
+                                onclick="useExchangeFolder()">📂 <span id="exchange-btn-name">{{ exchange_path.rsplit('/', 1)[-1] or exchange_path }}</span></button>
 
                         <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                     </div>
@@ -927,7 +934,6 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                             <span class="model-chip-name" id="model-chip-name">…</span>
                             <span class="model-chip-scope" id="model-chip-scope"></span>
                         </button>
-                        <span class="shared-folder-status" id="shared-folder-status" title="Arbeitsordner: Hermes startet neue Sessions in diesem Ordner"></span>
                         <button class="send-btn" id="send-btn" onclick="handleSendOrStop()" title="{{ t('chat.button.send') }}" aria-label="{{ t('chat.button.send') }}">
                             <svg class="send-icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <line x1="12" y1="19" x2="12" y2="5"/>
@@ -1009,13 +1015,18 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 <div class="modal-overlay" id="model-modal">
     <div class="modal-box model-modal-box">
         <div class="model-modal-head">
-            <h3>🧠 Modell wählen</h3>
+            <h3>🧠 Modell und Denkstufe</h3>
             <button type="button" class="icon-btn" onclick="loadModelList(true)" title="Modelllisten der Provider neu abrufen">⟳</button>
         </div>
         <div class="model-current" id="model-current"></div>
         <div class="model-scope">
             <label><input type="radio" name="model-scope" value="session" checked> Nur diese Session</label>
             <label><input type="radio" name="model-scope" value="global"> Als Standard für alle (config.yaml)</label>
+        </div>
+        <div class="reasoning-row">
+            <span class="reasoning-label" id="reasoning-label">💭 Denkstufe</span>
+            <div class="reasoning-levels" id="reasoning-levels" role="group" aria-labelledby="reasoning-label"></div>
+            <div class="reasoning-hint" id="reasoning-hint" role="status"></div>
         </div>
         <input type="text" id="model-search" placeholder="Modell suchen …" oninput="renderModelList()" autocomplete="off">
         <div class="model-list" id="model-list"><div class="chat-files-empty">Lade Modelle …</div></div>
@@ -2144,9 +2155,11 @@ function shortModel(m) {
 function effectiveModel() {
     var info = state.modelInfo || {};
     var sess = state.sessionId ? (info.session || {}) : (state.pendingSettings || {});
-    if (sess.model) return { model: sess.model, provider: sess.provider || '', scope: 'session', reasoning: sess.reasoning || '' };
     var g = info.global || {};
-    return { model: g.model || '', provider: g.provider || '', scope: 'global', reasoning: sess.reasoning || '' };
+    // reasoning = Auswahl dieser Session, defaultReasoning = Standard aus config.yaml
+    var r = { reasoning: sess.reasoning || '', defaultReasoning: g.reasoning || '' };
+    if (sess.model) return Object.assign(r, { model: sess.model, provider: sess.provider || '', scope: 'session' });
+    return Object.assign(r, { model: g.model || '', provider: g.provider || '', scope: 'global' });
 }
 
 function loadModelInfo() {
@@ -2168,12 +2181,78 @@ function renderModelChip() {
     nameEl.textContent = eff.model ? shortModel(eff.model) : 'Modell?';
     var tags = [];
     if (eff.scope === 'session') tags.push('Session');
-    if (eff.reasoning) tags.push('💭 ' + eff.reasoning);
+    var level = eff.reasoning || eff.defaultReasoning;
+    if (level) tags.push('💭 ' + reasoningName(level));
     scopeEl.textContent = tags.join(' · ');
     chip.title = (eff.model ? eff.model + (eff.provider ? ' @ ' + eff.provider : '') : 'Kein Modell konfiguriert') +
         (eff.scope === 'session' ? '\nNur für diese Session gewählt' : '\nStandardmodell aus Hermes config.yaml') +
-        (eff.reasoning ? '\nReasoning: ' + eff.reasoning : '') + '\nKlicken zum Wechseln (/model)';
+        (level ? '\nDenkstufe: ' + reasoningName(level) + (eff.reasoning ? ' (nur diese Session)' : ' (Standard)') : '') +
+        '\nKlicken zum Wechseln (/model)';
 }
+
+// ---- Denkstufe (v1.4.7) ----
+var REASONING_NAMES = { none: 'Aus', minimal: 'Minimal', low: 'Niedrig', medium: 'Mittel',
+                        high: 'Hoch', xhigh: 'Extra hoch', max: 'Max', ultra: 'Ultra' };
+var REASONING_MENU = ['', 'none', 'low', 'medium', 'high', 'xhigh'];
+var _reasoningSupported = null;   // kennt Hermes die Stufe pro Session? null = unbekannt
+
+function reasoningName(level) { return REASONING_NAMES[level] || level; }
+
+function renderReasoning(hint) {
+    var eff = effectiveModel(), global = modelScope() === 'global';
+    var current = global ? eff.defaultReasoning : eff.reasoning;
+    var levels = REASONING_MENU.slice();
+    if (levels.indexOf(current) < 0) levels.push(current);   // z.B. „max“ über /reasoning gesetzt
+    var blocked = !global && _reasoningSupported === false;
+    var box = document.getElementById('reasoning-levels');
+    box.innerHTML = levels.map(function (l) {
+        var label = l ? reasoningName(l)
+            : 'Standard' + (!global && eff.defaultReasoning ? ' (' + reasoningName(eff.defaultReasoning) + ')' : '');
+        return '<button type="button" data-level="' + escapeAttr(l) + '" aria-pressed="' + (l === current) + '"' +
+            (l === current ? ' class="active"' : '') + (blocked ? ' disabled' : '') +
+            '>' + escapeHtml(label) + '</button>';
+    }).join('');
+    box.querySelectorAll('button').forEach(function (b) {
+        b.addEventListener('click', function () { chooseReasoning(b.getAttribute('data-level')); });
+    });
+    document.getElementById('reasoning-hint').textContent = hint || (blocked
+        ? '⚠️ Deine Hermes-Version kann die Denkstufe nicht pro Session setzen (ab Hermes 2026.8.3). „Als Standard für alle“ funktioniert trotzdem.'
+        : 'Nicht jedes Modell unterstützt alle Stufen.');
+}
+
+function loadReasoningSupport() {
+    return api('/api/chat/reasoning').then(function (d) {
+        _reasoningSupported = d.session_supported;
+        renderReasoning();
+    }).catch(function () { /* unbekannt lassen: Hermes meldet sich beim Senden */ });
+}
+
+function chooseReasoning(level) {
+    var sid = state.sessionId, global = modelScope() === 'global', req;
+    if (global) {
+        if (!confirm('Denkstufe „' + (level ? reasoningName(level) : 'Hermes-Standard') + '“ für ALLE Hermes-Sessions speichern?\n\n' +
+            'Das ändert agent.reasoning_effort in Hermes\' config.yaml (gilt auch für Telegram, Cron usw.).')) return Promise.resolve();
+        req = postJson('/api/chat/reasoning', { level: level, session_id: sid });
+    } else if (sid) {
+        req = postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/settings', { reasoning: level });
+    } else {
+        req = Promise.resolve();
+    }
+    renderReasoning('Speichere …');
+    return req.then(function () {
+        if (!sid) {
+            if (level && !global) state.pendingSettings.reasoning = level; else delete state.pendingSettings.reasoning;
+        }
+        return loadModelInfo();
+    }).then(function () {
+        renderReasoning('✓ ' + (global ? 'Als Standard für alle Sessions gespeichert.'
+            : sid ? 'Gilt ab der nächsten Nachricht in dieser Session.' : 'Gilt für die neue Session, sobald du schreibst.'));
+    }).catch(function (e) { renderReasoning('⚠️ Nicht gespeichert: ' + e.message); });
+}
+
+document.querySelectorAll('input[name="model-scope"]').forEach(function (r) {
+    r.addEventListener('change', function () { renderReasoning(); });
+});
 
 function openModelPicker() {
     document.getElementById('model-modal').classList.add('visible');
@@ -2185,6 +2264,8 @@ function openModelPicker() {
         (eff.scope === 'session' ? ' <em>(nur diese Session)</em>' : ' <em>(Standard)</em>') +
         '<br>Standard (config.yaml): <code>' + escapeHtml(g.model || '–') + '</code>' + (g.provider ? ' @ ' + escapeHtml(g.provider) : '');
     document.getElementById('model-reset-btn').classList.toggle('hidden', eff.scope !== 'session');
+    renderReasoning();
+    if (_reasoningSupported === null) loadReasoningSupport();
     renderModelList();
     loadModelList(false);
     setTimeout(function () { document.getElementById('model-search').focus(); }, 50);
@@ -2472,9 +2553,10 @@ function runSlashCommand(text) {
     }
     case '/reasoning': {
         var lvl = arg.toLowerCase();
-        var cur = effectiveModel().reasoning;
+        var cur = effectiveModel();
         if (!lvl) {
-            addLocalNote('💭 Reasoning dieser Session: **' + (cur || 'Standard aus config.yaml') + '**\n\n' +
+            addLocalNote('💭 Reasoning dieser Session: **' + (cur.reasoning ||
+                'Standard aus config.yaml' + (cur.defaultReasoning ? ' (' + cur.defaultReasoning + ')' : '')) + '**\n\n' +
                 'Ändern mit `/reasoning <stufe>` (' + REASONING_LEVELS.join(', ') + ') oder `/reasoning reset`.');
             return;
         }
@@ -2641,59 +2723,200 @@ function setupDragDrop() {
 }
 
 // ---------------------------------------------------------------------
-//  Spracheingabe (Web Speech API, Browser-seitig)
+//  Spracheingabe
+//  1. Live-Text über die Web Speech API des Browsers (wo vorhanden)
+//  2. Parallel eine kurze Aufnahme: Liefert der Browser keinen Text,
+//     wandelt Hermes sie um – mit derselben Spracherkennung wie bei
+//     Telegram-Sprachnachrichten (v1.4.7).
 // ---------------------------------------------------------------------
-var _speechRec = null, _speechActive = false, _speechBaseText = '';
+var _mic = null;                    // aktive Aufnahme, sonst null
+var MIC_MAX_MS = 5 * 60 * 1000;
+var MIC_SILENCE = 0.01;             // Spitzenpegel, ab dem ein Signal als Ton gilt
 
-function toggleMic() { if (_speechActive) stopMic(); else startMic(); }
+function toggleMic() { if (_mic) stopMic(); else startMic(); }
+
+function setMicStatus(text) {
+    var el = document.getElementById('mic-status');
+    el.textContent = text || '';
+    el.classList.toggle('hidden', !text);
+}
+
+// Warum gibt der Browser das Mikrofon nicht frei?
+function explainMicError(name) {
+    var policy = document.permissionsPolicy || document.featurePolicy;
+    if (!window.isSecureContext) {
+        addLocalNote('🎤 **Der Browser sperrt das Mikrofon, weil diese Seite über HTTP geöffnet ist.**\n\n' +
+            'Browser erlauben das Mikrofon nur über HTTPS oder `localhost`. Eine Freigabe in den Browser-Einstellungen reicht hier nicht.\n\n' +
+            '- **Dauerhaft:** Portal bzw. Home Assistant über eine HTTPS-Adresse öffnen.\n' +
+            '- **Zum Testen in Chrome/Edge:** `chrome://flags/#unsafely-treat-insecure-origin-as-secure` öffnen, `' +
+            location.origin + '` eintragen, aktivieren und den Browser neu starten.');
+    } else if (policy && policy.allowsFeature && !policy.allowsFeature('microphone')) {
+        addLocalNote('🎤 **Die umgebende Seite gibt das Mikrofon nicht an das Portal weiter.**\n\n' +
+            'Das Portal ist in eine andere Seite eingebettet, deren iframe `allow="microphone"` nicht gesetzt hat. ' +
+            'Öffne das Portal direkt in einem eigenen Tab.');
+    } else if (name === 'NotFoundError') {
+        addLocalNote('🎤 **Kein Mikrofon gefunden.** Prüfe, ob eines angeschlossen und im Betriebssystem aktiv ist.');
+    } else if (name === 'NotReadableError') {
+        addLocalNote('🎤 **Das Mikrofon lässt sich nicht öffnen.** Vermutlich benutzt es gerade ein anderes Programm.');
+    } else {
+        addLocalNote('🎤 **Mikrofon-Zugriff abgelehnt.**\n\nErlaube das Mikrofon über das Symbol links neben der Adresse für `' +
+            location.host + '`. Hilft das nicht, prüfe die Freigabe im Betriebssystem ' +
+            '(macOS: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon).');
+    }
+}
 
 function startMic() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-        alert('Spracheingabe wird vom Browser nicht unterstützt.\n\nChrome, Edge und Safari können das. Firefox aktuell noch nicht.');
+    var canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    if (!canRecord) {
+        // Ohne sicheren Kontext fehlt navigator.mediaDevices ganz
+        if (window.isSecureContext) addLocalNote('🎤 Dieser Browser unterstützt keine Sprachaufnahme.');
+        else explainMicError('');
         return;
     }
-    var ta = document.getElementById('chat-textarea');
-    _speechRec = new SR();
-    _speechRec.lang = (document.documentElement.lang || 'de') === 'en' ? 'en-US' : 'de-DE';
-    _speechRec.continuous = true;
-    _speechRec.interimResults = true;
-    _speechBaseText = ta.value;
-    var finalText = '';
-    _speechRec.onresult = function (ev) {
+    var mic = _mic = { text: '', peak: 0, chunks: [], stopping: false, live: false, base: '' };
+    document.getElementById('mic-btn').classList.add('recording');
+    setMicStatus('🎤 Mikrofon wird geöffnet …');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        mic.stream = stream;
+        if (mic.stopping) { finishMic(mic); return; }
+        mic.base = document.getElementById('chat-textarea').value;
+        mic.device = (stream.getAudioTracks()[0] || {}).label || '';
+        var type = ['audio/webm', 'audio/mp4', 'audio/ogg'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+        mic.recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+        mic.recorder.ondataavailable = function (e) { if (e.data && e.data.size) mic.chunks.push(e.data); };
+        mic.recorder.onstop = function () { finishMic(mic); };
+        mic.recorder.start(1000);
+        watchMicLevel(mic);
+        if (SR) startLiveSpeech(mic, SR);
+        showMicState(mic);
+        mic.limit = setTimeout(stopMic, MIC_MAX_MS);
+    }).catch(function (e) {
+        var wasStopped = mic.stopping;
+        releaseMic(mic);
+        setMicStatus('');
+        if (!wasStopped) explainMicError(e && e.name);
+    });
+}
+
+// Pegel mitlesen, damit ein stummes Eingabegerät sofort auffällt
+function watchMicLevel(mic) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { mic.peak = 1; return; }
+    mic.audio = new AC();
+    if (mic.audio.state === 'suspended') mic.audio.resume().catch(function () { /* unten behandelt */ });
+    var analyser = mic.audio.createAnalyser();
+    analyser.fftSize = 1024;
+    mic.audio.createMediaStreamSource(mic.stream).connect(analyser);
+    var buf = new Uint8Array(analyser.fftSize), started = Date.now();
+    mic.levelTimer = setInterval(function () {
+        if (mic.audio.state !== 'running') { mic.peak = 1; return; }   // nicht messbar
+        analyser.getByteTimeDomainData(buf);
+        for (var i = 0; i < buf.length; i++) mic.peak = Math.max(mic.peak, Math.abs(buf[i] - 128) / 128);
+        mic.silent = mic.peak < MIC_SILENCE && Date.now() - started > 3000;
+        showMicState(mic);
+    }, 150);
+}
+
+function showMicState(mic) {
+    if (mic !== _mic || mic.stopping) return;
+    setMicStatus(mic.silent ? '🔇 Es kommt kein Ton an' + (mic.device ? ' von „' + mic.device + '“' : '') + '. Ist das richtige Mikrofon gewählt?'
+        : mic.live ? '🎤 Ich höre zu … Klick auf das Mikrofon beendet die Aufnahme.'
+        : '🎤 Aufnahme läuft … Der Text erscheint nach dem Klick auf das Mikrofon.');
+}
+
+function startLiveSpeech(mic, SR) {
+    var finalText = '', rec = new SR();
+    rec.lang = { de: 'de-DE', en: 'en-US', es: 'es-ES', fr: 'fr-FR' }[window.HP_LANG] || navigator.language || 'de-DE';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = function (ev) {
+        if (mic.closed) return;
         var interim = '';
         for (var i = ev.resultIndex; i < ev.results.length; i++) {
             var t = ev.results[i][0].transcript;
-            if (ev.results[i].isFinal) finalText += t + ' '; else interim += t;
+            if (ev.results[i].isFinal) finalText += t.trim() + ' '; else interim += t;
         }
-        var sep = (_speechBaseText && !/\s$/.test(_speechBaseText)) ? ' ' : '';
-        ta.value = _speechBaseText + sep + finalText + interim;
-        autoResize(ta);
+        mic.text = (finalText + interim).trim();
+        if (mic.text) insertSpokenText(mic, mic.text);
     };
-    _speechRec.onerror = function (e) {
-        var msg = (e && e.error) ? e.error : 'unbekannt';
-        if (msg === 'not-allowed' || msg === 'service-not-allowed') {
-            alert('Mikrofon-Zugriff verweigert.\n\nErlaube den Zugriff in den Browser-Einstellungen für ' + location.host + '.');
-        } else if (msg !== 'no-speech' && msg !== 'aborted') {
-            alert('Spracheingabe-Fehler: ' + msg);
-        }
-        _stopMicCleanup();
+    // Fehler (kein Dienst, Netzwerk, keine Sprache erkannt) beenden nur den
+    // Live-Text. Die Aufnahme läuft weiter und wird beim Stopp umgewandelt.
+    rec.onerror = function (e) { mic.liveError = (e && e.error) || 'unbekannt'; };
+    rec.onend = function () {
+        mic.live = false;
+        mic.liveEnded = true;
+        if (mic.stopping) { closeRecorder(mic); return; }
+        if (mic.text) stopMic(); else showMicState(mic);
     };
-    _speechRec.onend = _stopMicCleanup;
-    try {
-        _speechRec.start();
-        _speechActive = true;
-        document.getElementById('mic-btn').classList.add('recording');
-    } catch (e) { _stopMicCleanup(); }
+    try { rec.start(); mic.rec = rec; mic.live = true; } catch (e) { mic.liveEnded = true; }
 }
 
-function stopMic() { if (_speechRec) { try { _speechRec.stop(); } catch (e) { /* ignore */ } } }
+function insertSpokenText(mic, text) {
+    var ta = document.getElementById('chat-textarea');
+    ta.value = mic.base + (mic.base && !/\s$/.test(mic.base) ? ' ' : '') + text;
+    autoResize(ta);
+}
 
-function _stopMicCleanup() {
-    _speechActive = false;
-    _speechRec = null;
-    var btn = document.getElementById('mic-btn');
-    if (btn) btn.classList.remove('recording');
+function stopMic() {
+    var mic = _mic;
+    if (!mic || mic.stopping) return;
+    mic.stopping = true;
+    if (mic.stream) setMicStatus('⏳ Einen Moment …');
+    if (mic.rec && !mic.liveEnded) {
+        // Der letzte Satz kommt erst nach stop(); höchstens 2 s darauf warten
+        try { mic.rec.stop(); } catch (e) { /* schon beendet */ }
+        setTimeout(function () { closeRecorder(mic); }, 2000);
+    } else {
+        closeRecorder(mic);
+    }
+}
+
+function closeRecorder(mic) {
+    if (mic.recorder && mic.recorder.state !== 'inactive') mic.recorder.stop();   // → finishMic
+}
+
+function releaseMic(mic) {
+    mic.closed = true;
+    clearTimeout(mic.limit);
+    clearInterval(mic.levelTimer);
+    if (mic.rec && !mic.liveEnded) { try { mic.rec.abort(); } catch (e) { /* ignore */ } }
+    if (mic.stream) mic.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (mic.audio) mic.audio.close().catch(function () { /* ignore */ });
+    if (_mic === mic) _mic = null;
+    document.getElementById('mic-btn').classList.remove('recording');
+}
+
+function finishMic(mic) {
+    if (mic.closed) return;
+    var type = (mic.recorder && mic.recorder.mimeType) || 'audio/webm';
+    releaseMic(mic);
+    if (mic.text || !mic.chunks.length) {
+        setMicStatus('');
+        document.getElementById('chat-textarea').focus();
+        return;
+    }
+    if (mic.peak < MIC_SILENCE) {
+        setMicStatus('🔇 Es kam kein Ton an' + (mic.device ? ' von „' + mic.device + '“' : '') +
+            '. Wähle in den Browser- oder Systemeinstellungen ein anderes Mikrofon.');
+        return;
+    }
+    var btn = document.getElementById('mic-btn'), form = new FormData();
+    form.append('audio', new Blob(mic.chunks, { type: type }), 'aufnahme');
+    btn.disabled = true;
+    setMicStatus('⏳ Hermes wandelt die Aufnahme in Text um …');
+    api('/api/chat/transcribe', { method: 'POST', body: form }).then(function (d) {
+        if (!d.text) { setMicStatus('🎤 In der Aufnahme wurde keine Sprache erkannt.'); return; }
+        mic.base = document.getElementById('chat-textarea').value;   // inzwischen Getipptes behalten
+        insertSpokenText(mic, d.text);
+        setMicStatus('');
+        document.getElementById('chat-textarea').focus();
+    }).catch(function (e) {
+        setMicStatus('');
+        addLocalNote('🎤 **Aus der Aufnahme wurde kein Text.**\n\n' +
+            (mic.liveError ? '- Browser: Spracherkennung meldet `' + mic.liveError + '`\n' : '- Browser: kein Text geliefert\n') +
+            '- Hermes: ' + e.message + '\n\nEine Spracherkennung richtest du in Hermes\' config.yaml unter `stt` ein.');
+    }).then(function () { btn.disabled = false; });
 }
 
 // ---------------------------------------------------------------------
@@ -2797,12 +3020,18 @@ function useExchangeFolder() {
         .catch(function (e) { alert(e.message); });
 }
 
-function _afterSharedFolderSet(folder) {
+// Der Knopf links zeigt den aktiven Arbeitsordner (rechts neben dem Modell
+// stand derselbe Name bis v1.4.6 ein zweites Mal).
+function showWorkFolder(folder) {
     state.sharedRoot = folder;
-    var statusBar = document.getElementById('shared-folder-status');
-    statusBar.textContent = '📁 ' + (folder.split('/').pop() || folder);
-    statusBar.title = 'Arbeitsordner: ' + folder + ' (neue Sessions starten hier)';
-    statusBar.classList.add('active');
+    document.getElementById('exchange-btn-name').textContent = folder.split('/').pop() || folder;
+    var home = {{ exchange_path|tojson }}.replace(/\/+$/, '');
+    document.getElementById('exchange-btn').title = 'Arbeitsordner: ' + folder + ' (neue Sessions starten hier)' +
+        (folder.replace(/\/+$/, '') === home ? '' : '\nKlick: zurück zum Austausch-Ordner ' + home);
+}
+
+function _afterSharedFolderSet(folder) {
+    showWorkFolder(folder);
     TREE_TARGET = '';
     refreshFileTree();
     updateHeader();
@@ -2811,11 +3040,7 @@ function _afterSharedFolderSet(folder) {
 function loadSharedFolder() {
     api('/api/chat/shared/browse').then(function (d) {
         if (d.folder) {
-            state.sharedRoot = d.folder;
-            var statusBar = document.getElementById('shared-folder-status');
-            statusBar.textContent = '📁 ' + (d.folder.split('/').pop() || d.folder);
-            statusBar.title = 'Arbeitsordner: ' + d.folder + ' (neue Sessions starten hier)';
-            statusBar.classList.toggle('active', !!d.exists);
+            showWorkFolder(d.folder);
             updateHeader();
             if (state.messages.length) renderMessages(false);
         }

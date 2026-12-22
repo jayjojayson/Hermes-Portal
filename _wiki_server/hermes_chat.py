@@ -804,8 +804,117 @@ def current_model() -> Dict[str, str]:
     return {
         "model": str(m.get("default") or ""),
         "provider": str(m.get("provider") or ""),
-        "reasoning": str((agent or {}).get("reasoning_effort") or "") if isinstance(agent, dict) else "",
+        "reasoning": _reasoning_level((agent or {}).get("reasoning_effort")) if isinstance(agent, dict) else "",
     }
+
+
+def _reasoning_level(raw: Any) -> str:
+    """Wert aus config.yaml als Stufe (YAML-``false`` bedeutet bei Hermes „aus“)."""
+    if raw is False:
+        return "none"
+    lvl = str(raw or "").strip().lower()
+    if lvl in ("false", "disabled"):
+        return "none"
+    return lvl if lvl in REASONING_LEVELS else ""
+
+
+_REASONING_SUPPORT: Dict[str, Any] = {"at": 0.0, "key": "", "value": None}
+
+
+def reasoning_flag_supported() -> Optional[bool]:
+    """Kennt die installierte Hermes-Version ``hermes chat --reasoning``?
+
+    Die Option gibt es seit Hermes 2026.8.3. Ältere Versionen lesen die
+    Denkstufe nur aus ``agent.reasoning_effort`` in config.yaml.
+    ``None`` = nicht feststellbar (Agent nicht erreichbar).
+    """
+    cfg = get_config()
+    client = get_client()
+    key = f"{client.mode}:{cfg.agent_host}:{cfg.hermes_bin}"
+    cache = _REASONING_SUPPORT
+    if cache["key"] == key and cache["value"] is not None and time.time() - cache["at"] < 600:
+        return cache["value"]
+    res = client.hermes(["chat", "--help"], timeout=30)
+    if not res.ok or not res.stdout:
+        return None
+    cache.update(at=time.time(), key=key, value="--reasoning" in res.stdout)
+    return cache["value"]
+
+
+def set_global_reasoning(level: str) -> Dict[str, Any]:
+    """Schreibt die Denkstufe als Standard in config.yaml (leer = Hermes-Standard)."""
+    client = get_client()
+    if level:
+        res = client.hermes(["config", "set", "agent.reasoning_effort", level], timeout=30)
+    else:
+        res = client.hermes(["config", "unset", "agent.reasoning_effort"], timeout=30)
+        if not res.ok:  # ältere Versionen ohne „config unset“
+            res = client.hermes(["config", "set", "agent.reasoning_effort", ""], timeout=30)
+    if not res.ok:
+        return {"ok": False, "error": (res.stderr or res.stdout or "config set fehlgeschlagen").strip()[:400]}
+    return {"ok": True}
+
+
+# ---- Sprachaufnahme → Text (v1.4.7) ---------------------------------
+# Nutzt dieselbe Spracherkennung wie Hermes bei Telegram-Sprachnachrichten
+# (``stt`` in config.yaml, ohne Einstellung meist lokales Whisper).
+_TRANSCRIBE_SCRIPT = r"""
+import json, os, sys
+path, home = sys.argv[1], sys.argv[2]
+os.environ.setdefault("HERMES_HOME", home)
+p = os.path.join(home, "hermes-agent")
+if os.path.isdir(p) and p not in sys.path:
+    sys.path.insert(0, p)
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(home, ".env"), override=False)
+except Exception:
+    pass
+
+
+def out(obj):
+    sys.stdout.write("\n" + json.dumps(obj, ensure_ascii=False, default=str) + "\n")
+
+
+try:
+    try:
+        from speech.transcription.transcriber import transcribe_audio
+    except ImportError:
+        from tools.transcription_tools import transcribe_audio
+except Exception as ex:
+    out({"error": "Hermes-Spracherkennung nicht gefunden: %s" % ex, "code": "noimport"})
+    sys.exit(0)
+try:
+    r = transcribe_audio(path) or {}
+    if r.get("success"):
+        out({"text": (r.get("transcript") or "").strip(), "provider": r.get("provider") or ""})
+    else:
+        out({"error": str(r.get("error") or "Spracherkennung fehlgeschlagen")[:600]})
+except Exception as ex:
+    out({"error": "%s: %s" % (type(ex).__name__, ex)})
+finally:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+"""
+
+
+def transcribe(data: bytes, ext: str) -> Dict[str, Any]:
+    """Wandelt eine kurze Browser-Aufnahme auf dem Agent-Host in Text um."""
+    cfg = get_config()
+    client = get_client()
+    path = f"/tmp/hermes-portal-voice-{uuid.uuid4().hex}.{ext}"
+    if client.mode == "local":
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), os.path.basename(path))
+    if not client.write_bytes(path, data):
+        return {"error": "Die Aufnahme konnte nicht zum Agent-Host übertragen werden."}
+    try:
+        return run_host_script(_TRANSCRIBE_SCRIPT, path, cfg.hermes_home, timeout=170,
+                               hermes_python_first=True, what="die Sprachaufnahme")
+    finally:
+        client.remove(path)
 
 
 def list_models(refresh: bool = False) -> Dict[str, Any]:

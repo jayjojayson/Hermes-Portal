@@ -230,6 +230,10 @@ def day_detail(day: str) -> Dict[str, Any]:
         "source": rec.get("source"),
         "total_in": rec["in"], "total_out": rec["out"], "total": rec["total"],
         "total_calls": rec["calls"], "total_cache_hits": rec.get("cache", 0),
+        # Anteil des Inputs, der aus dem Prompt-Cache kam. "in" enthält die
+        # Cache-Tokens bereits (Log und state.db), deshalb reicht cache / in.
+        "cache_efficiency": (round(100.0 * min(rec.get("cache", 0), rec["in"]) / rec["in"], 1)
+                             if rec["in"] else None),
         "sessions": rec.get("sessions"),
         "by_model": {m: {"in": b["in"], "out": b["out"], "total": b["total"], "calls": b["calls"]}
                      for m, b in (rec.get("models") or {}).items()},

@@ -31,8 +31,8 @@ DEFAULTS_FILE = BASE_DIR / "config.defaults.json"
 
 DEFAULT_RSS_FEEDS: List[Dict[str, str]] = [
     {"name": "Heise News",       "url": "https://www.heise.de/rss/heise-atom.xml"},
-    {"name": "Heise KI",         "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz?view=atom"},
-    {"name": "Heise Smart Home", "url": "https://www.heise.de/thema/Smart-Home?view=atom"},
+    {"name": "Heise KI",         "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz.xml"},
+    {"name": "Heise Smart Home", "url": "https://www.heise.de/thema/Smart-Home.xml"},
 ]
 
 DEFAULTS: Dict[str, Any] = {
@@ -104,9 +104,16 @@ DEFAULTS: Dict[str, Any] = {
     "briefing_weather_tz":    "Europe/Berlin",
     "briefing_forum_rss":     "",          # leer = Forum-Section überspringen
     "briefing_bvg_stop":      "",          # leer = BVG-Section überspringen
+    "briefing_weather_label": "",          # Ortsname in der Wetter-Überschrift
+    "briefing_crypto":        "bitcoin,ethereum",  # CoinGecko-IDs, leer = Krypto-Section überspringen
+    "briefing_metals":        True,        # Gold/Silber anzeigen
+    "briefing_hass_url":      "",          # leer = Home-Assistant-Section überspringen
+    "briefing_telegram":      False,       # Zusammenfassung beim geplanten Lauf per Telegram senden
 
     # --- News / RSS --------------------------------------------------------
     "rss_feeds":           DEFAULT_RSS_FEEDS,
+    "news_filter_politics": True,          # politische Schlagzeilen aussortieren
+    "news_translate":       True,          # fremdsprachige Meldungen übersetzen (MyMemory-API)
 
     # --- Web-Server -------------------------------------------------------
     "bind_host":           "0.0.0.0",
@@ -345,8 +352,24 @@ class AppConfig:
             "PORTAL_POSTS_SUBDIR": self.blog_posts_subdir or "posts",
             "PORTAL_AGENT_NAME":   self.agent_name,
             "PORTAL_USER_NAME":    self.user_name,
+            "PORTAL_LANGUAGE":     str(self._values.get("language") or "en"),
             "NEWS_RSS_FEEDS":      json.dumps(self.rss_feeds, ensure_ascii=False),
+            "NEWS_FILTER_POLITICS": "1" if self._values.get("news_filter_politics", True) else "0",
+            "NEWS_TRANSLATE":      "1" if self._values.get("news_translate", True) else "0",
         }
+
+    def agent_config(self) -> Dict[str, str]:
+        """Inhalt der ``portal_config.json`` für Cronjob-Läufe (ohne Secrets).
+
+        Gleiche Schlüssel wie die ENV-Variablen: Die Skripte lesen zuerst die
+        ENV (Aufruf aus dem Portal), dann diese Datei (Aufruf per Cronjob).
+        """
+        return self.briefing_env()
+
+    def agent_config_paths(self) -> List[str]:
+        """Ablageorte: jeweils neben den beiden Agent-Skripten."""
+        dirs = [self.wiki_path("blog"), self.briefing_script_path().rsplit("/", 1)[0]]
+        return [f"{d}/portal_config.json" for d in dict.fromkeys(dirs)]
 
     def briefing_env(self) -> Dict[str, str]:
         """ENV-Mapping für den Aufruf des Briefing-Scripts (BRIEFING_* Variablen).
@@ -363,6 +386,12 @@ class AppConfig:
             "BRIEFING_FORUM_RSS":   str(self._values.get("briefing_forum_rss")   or ""),
             "BRIEFING_BVG_STOP":    str(self._values.get("briefing_bvg_stop")    or ""),
             "BRIEFING_OUTPUT_PATH": self.briefing_output_path(),
+            "BRIEFING_WEATHER_LABEL": str(self._values.get("briefing_weather_label") or ""),
+            "BRIEFING_CRYPTO":      str(self._values.get("briefing_crypto") or ""),
+            "BRIEFING_METALS":      "1" if self._values.get("briefing_metals", True) else "0",
+            "BRIEFING_HASS_URL":    str(self._values.get("briefing_hass_url") or ""),
+            "BRIEFING_TELEGRAM":    "1" if self._values.get("briefing_telegram") else "0",
+            "HERMES_HOME":          self.hermes_home,
         })
         return env
 

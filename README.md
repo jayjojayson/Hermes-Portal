@@ -48,7 +48,7 @@ dark-mode web UI:
   - ⚙️ Tool calls and 💭 reasoning as collapsible blocks, Markdown replies with copyable code, clickable file paths
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
   - 📎 Attachments land in the exchange folder on the VM, so Hermes can read them in SSH mode too
-  - 🎤 Voice input (Browser Web Speech API) · 📁 Server-side folder picker (or SMB mount path)
+  - 🎤 Voice input (live in the browser, otherwise transcribed by Hermes; [needs HTTPS or localhost](#-microphone-in-the-chat)) · 📁 Server-side folder picker (or SMB mount path)
   - 🧠 Shows the active model; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
   - ⌨️ Slash commands with suggestions: `/new [title]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` sends text starting with "/" unchanged)
   - ↑↓ Jump to the start or end of a chat; sessions open at the latest message
@@ -188,7 +188,7 @@ In **Settings → 🛰️ App** the wizard offers two paths:
 /mnt/austausch/
 ├── wiki/
 │   ├── scripts/
-│   │   └── daily_briefing.py    ← your briefing generator
+│   │   └── daily_briefing.py    ← briefing generator
 │   └── blog/
 │       ├── briefing.html         ← briefing output
 │       ├── index.html            ← news overview (agent-generated)
@@ -196,9 +196,8 @@ In **Settings → 🛰️ App** the wizard offers two paths:
 └── …
 ```
 
-A starter briefing template ships at
-`_wiki_server/templates/briefing_default.html` — copy it to your agent
-as a basis for your own `daily_briefing.py`.
+A ready-to-use `daily_briefing.py` ships with the Portal. Install it with one
+click, see [Briefing page](#-briefing-page--your-daily-overview).
 
 ### ✅ Tasks page — Hermes does the work
 
@@ -232,34 +231,73 @@ The **News** page in Hermes Portal lists posts that your `blog_generator.py`
 on the agent writes into `posts.json`. RSS feed sources live in
 **Settings → 🛰️ App → RSS feeds**.
 
-**Setup in 2 clicks (since v1.3.0):**
+**Setup in 2 steps:**
 1. **Settings → 🛰️ App → "🛠 Agent scripts"** — click *Install on agent*
-   next to `blog_generator.py`. Portal copies the bundled script via
-   local FS or SFTP to the agent. The script reads your RSS feeds from
-   the `NEWS_RSS_FEEDS` ENV variable that the Portal sets — so changes
-   in Settings apply automatically on the next cronjob run.
-2. **Cronjob on the agent** — set up one cronjob that runs the
-   generator 3× per day (morning, noon, evening — `0 7,12,19 * * *`).
-   Copy-paste the prompt directly from the News page
-   (open *"⚙️ Make Hermes generate the news for you"*); it boils down to:
+   next to `blog_generator.py`. The Portal copies the bundled script via
+   local FS or SFTP. An existing different file is kept as
+   `blog_generator.py.bak-<timestamp>`.
+2. **Cronjob on the agent** — run the generator 3× per day (morning, noon,
+   evening — `0 7,12,19 * * *`). Copy the prompt from the News page
+   (*"⚙️ Make Hermes generate the news for you"*):
 
 ```text
-Run the blog generator: python3 /mnt/austausch/wiki/blog/blog_generator.py
+Run the news generator: python3 /mnt/austausch/wiki/blog/blog_generator.py
 
-The generator fetches the configured RSS feeds, filters political content
-via the built-in is_political() function, categorises articles and writes
-new blog posts.
+The script loads the feeds configured in Hermes Portal, sorts the articles and
+writes the report. Just run it and do not change it.
 
-IMPORTANT:
-- No political news (filter is built in)
-- Only use known categories from config.yaml
-- Just run the script, it handles everything
-
-Report briefly how many posts were created.
+Then report briefly how many articles were included and which feeds returned errors.
 ```
+
+**How your feeds reach the script (since v1.4.7):** every time you save the
+settings, the Portal writes `portal_config.json` next to the script. That
+way your feeds also apply when Hermes starts the script from a cronjob. The
+file contains no passwords or tokens. RSS and Atom both work.
+
+Two options sit below the feed list: *Filter out political headlines* (German
+keyword list, also used by the briefing) and *Translate foreign-language
+articles* (sends title and teaser to the MyMemory service). Both are on by default.
 
 If `posts.json` doesn't exist yet (fresh install), the News page shows
 a friendly hint instead of an error.
+
+### ☕ Briefing page — your daily overview
+
+`daily_briefing.py` is installed the same way (**Settings → 🛰️ App → 🛠 Agent
+scripts**) and needs nothing but Python 3 on the agent. Choose the content in the
+briefing settings on the same tab. Sections without a value are left out.
+
+| Setting | Effect |
+|---------|--------|
+| Weather coordinates, time zone, place | Weather for your location |
+| GitHub user, forum RSS, BVG stop | One section each |
+| Crypto | CoinGecko IDs, e.g. `bitcoin,ethereum` |
+| Precious metals | Gold and silver on/off |
+| Home Assistant address | Errors and available updates; needs `HASS_TOKEN` in `~/.hermes/.env` or a Home Assistant connection set up in Hermes |
+| Telegram | Sends a short version on cronjob runs; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (or `TELEGRAM_HOME_CHANNEL`) in `~/.hermes/.env`; off by default |
+
+Then add a cronjob, e.g. daily at 7:00 (`0 7 * * *`), that runs
+`python3 /mnt/austausch/wiki/scripts/daily_briefing.py`.
+
+### 🎤 Microphone in the chat
+
+**Browsers only allow the microphone over HTTPS or on `localhost`.** If you open
+Home Assistant or the Portal via an address such as
+`http://homeassistant.local:8123` or `http://<ip>:8090`, the browser blocks it,
+not the Portal. Allowing it in the site settings is usually not enough.
+
+- **Permanent fix:** open Home Assistant or the Portal through an HTTPS address.
+- **Quick test in Chrome/Edge:** open
+  `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, enter your address
+  (e.g. `http://homeassistant.local:8123`), enable the flag and restart the
+  browser. Use this for testing only, it weakens protection for that address.
+
+**Microphone is on, but no text appears?** Live text comes from the browser's
+speech recognition. In Chrome that is an online service, and some browsers do not
+have it. The chat therefore also records your speech. If no live text arrives,
+Hermes transcribes the recording when you stop. This requires speech-to-text
+(`stt`) to be set up in Hermes. The line below the input shows whether sound is
+arriving and what went wrong.
 
 ---
 
@@ -271,7 +309,9 @@ a friendly hint instead of an error.
 | SSH key rejected | On the agent: `chmod 600 ~/.ssh/authorized_keys`, `chmod 700 ~/.ssh`, `chown -R root:root ~/.ssh`. |
 | Monaco editor empty in Chat | Re-run `python _wiki_server/scripts/fetch_monaco.py` (only relevant for source installs — Docker/desktop installers bundle it). |
 | Wiki pages not showing | Check `exchange_path` in Settings — must point to the actual share. |
-| News/RSS feeds not loading | Test the feed URL directly in a browser; some feeds are CORS-protected. |
+| News/RSS feeds not loading | Run `python3 <exchange_path>/wiki/blog/blog_generator.py` on the agent. It lists every feed with its article count or error, and says whether the feeds come from the Portal. |
+| News still use the old default feeds | Update the script under **Settings → 🛰️ App → 🛠 Agent scripts** and save the settings once, so that `portal_config.json` exists next to it. |
+| Microphone blocked or no text appears | See [Microphone in the chat](#-microphone-in-the-chat). |
 | Briefing never updates | Check the cronjob: `hermes cron list` on the agent. |
 | Docker container won't start | `docker compose logs` — usually port 8090 conflict or volume permission. |
 | macOS PKG: "Damaged, can't open" | `xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg` before launching the installer. |

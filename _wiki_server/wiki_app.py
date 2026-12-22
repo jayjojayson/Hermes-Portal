@@ -1650,6 +1650,7 @@ def api_settings_usage():
             "total": tok.get("total", 0),
             "total_calls": tok.get("total_calls", 0),
             "total_cache_hits": tok.get("total_cache_hits", 0),
+            "cache_efficiency": tok.get("cache_efficiency"),
             "sessions": tok.get("sessions"),
             "by_model": tok.get("by_model", {}),
             "hourly": token_hourly,
@@ -3637,6 +3638,55 @@ def api_chat_session_settings(session_id):
     return jsonify({"ok": True, "settings": _hchat.update_session_settings(session_id, patch)})
 
 
+@app.route("/api/chat/reasoning", methods=["GET", "POST"])
+def api_chat_reasoning():
+    """Denkstufe: GET meldet, ob Hermes sie pro Session kennt; POST setzt den Standard.
+
+    POST-Body: ``{level, session_id?}``. Schreibt ``agent.reasoning_effort`` in
+    Hermes' config.yaml (gilt für alle Sessions, funktioniert auch mit älteren
+    Hermes-Versionen). Pro Session: ``/api/chat/sessions/<id>/settings``.
+    """
+    if request.method == "GET":
+        return jsonify({"session_supported": _hchat.reasoning_flag_supported(),
+                        "levels": list(_hchat.REASONING_LEVELS)})
+    data = request.get_json(silent=True) or {}
+    lvl = str(data.get("level") or "").strip().lower()
+    sid = (data.get("session_id") or "").strip() or None
+    if lvl and lvl not in _hchat.REASONING_LEVELS:
+        return jsonify({"error": "Erlaubt: " + ", ".join(_hchat.REASONING_LEVELS)}), 400
+    if sid and not _hchat.valid_session_id(sid):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    res = _hchat.set_global_reasoning(lvl)
+    if not res.get("ok"):
+        return jsonify({"error": res.get("error")}), 500
+    if sid:  # eine Session-Auswahl würde den neuen Standard verdecken
+        _hchat.update_session_settings(sid, {"reasoning": None})
+    return jsonify({"ok": True, "level": lvl})
+
+
+_VOICE_TYPES = {"audio/webm": "webm", "video/webm": "webm", "audio/ogg": "ogg",
+                "audio/mp4": "m4a", "video/mp4": "m4a", "audio/wav": "wav"}
+_VOICE_MAX_BYTES = 20 * 1024 * 1024
+
+
+@app.route("/api/chat/transcribe", methods=["POST"])
+def api_chat_transcribe():
+    """Wandelt eine Mikrofon-Aufnahme mit Hermes' Spracherkennung in Text um."""
+    f = request.files.get("audio")
+    if f is None:
+        return jsonify({"error": "Keine Aufnahme erhalten"}), 400
+    ext = _VOICE_TYPES.get((f.mimetype or "").split(";")[0].strip().lower())
+    if not ext:
+        return jsonify({"error": f"Audioformat nicht unterstützt: {f.mimetype}"}), 415
+    data = f.read(_VOICE_MAX_BYTES + 1)
+    if not data:
+        return jsonify({"error": "Die Aufnahme ist leer"}), 400
+    if len(data) > _VOICE_MAX_BYTES:
+        return jsonify({"error": "Die Aufnahme ist zu lang"}), 413
+    res = _hchat.transcribe(data, ext)
+    return jsonify(res), (502 if res.get("error") else 200)
+
+
 @app.route("/api/chat/command", methods=["POST"])
 def api_chat_command():
     """Portal-Gegenstücke zu Hermes-Befehlen, die nicht über ``chat -q`` laufen."""
@@ -4099,10 +4149,12 @@ def api_settings_app_post():
     cfg.update(patch)
     _refresh_paths()  # WIKI_DIR, BLOG_DIR, SHARED_ROOT, MEMORY_FILES … neu berechnen
     reset_client()    # SSH-Verbindung mit neuen Settings neu aufbauen
+    status = get_client().status()
     return jsonify({
         "status": "ok",
         "message": "Einstellungen gespeichert. Änderungen sind sofort aktiv.",
-        "client": get_client().status(),
+        "client": status,
+        "agent_config": _sync_agent_config() if status.get("connected") else "failed",
     })
 
 
@@ -4704,18 +4756,47 @@ _AGENT_SCRIPTS_CATALOG = {
         "filename":      "blog_generator.py",
         "template":      "blog_generator.py",
         "agent_relpath": "blog/blog_generator.py",  # relativ zu wiki_dir
-        "description":   "Hermes Portal News-Generator. Liest RSS-Feeds, "
-                         "filtert Politik, schreibt Tagesberichte nach "
-                         "blog/posts/ und posts.json.",
+        "description":   "Hermes Portal News-Generator. Lädt die im Portal "
+                         "hinterlegten RSS-/Atom-Feeds, sortiert nach Themen und "
+                         "schreibt Tagesberichte nach blog/posts/ und posts.json.",
     },
     "daily_briefing": {
         "filename":      "daily_briefing.py",
         "template":      "daily_briefing.py",
         "agent_relpath": "scripts/daily_briefing.py",
-        "description":   "Hermes Portal Daily Briefing. Wetter + optional "
-                         "Forum-Feed → blog/briefing.html.",
+        "description":   "Hermes Portal Daily Briefing. Wetter und News aus den "
+                         "Portal-Feeds, optional GitHub, Forum, Kurse, BVG, "
+                         "Home Assistant und Telegram → blog/briefing.html.",
     },
 }
+
+
+def _agent_script_path(key: str) -> str:
+    """Zielpfad eines Skripts; das Briefing folgt dem Pfad aus den Settings."""
+    if key == "daily_briefing":
+        return cfg.briefing_script_path()
+    return cfg.wiki_path(_AGENT_SCRIPTS_CATALOG[key]["agent_relpath"])
+
+
+def _sync_agent_config(force: bool = False) -> str:
+    """Legt die Portal-Einstellungen als JSON neben die Agent-Skripte.
+
+    Cronjobs startet Hermes selbst, dabei gibt es keine ENV-Variablen vom
+    Portal. Bis v1.4.6 liefen die Skripte dort deshalb immer mit ihren
+    eingebauten Standard-Feeds. Jetzt lesen sie diese Datei.
+
+    Rückgabe: ``ok``, ``failed`` oder ``none`` (kein Skript installiert).
+    """
+    client = get_client()
+    try:
+        if not force and not any(client.exists(_agent_script_path(k)) for k in _AGENT_SCRIPTS_CATALOG):
+            return "none"
+        text = json_module.dumps(cfg.agent_config(), indent=2, ensure_ascii=False) + "\n"
+        ok = all([client.write_text(p, text) for p in cfg.agent_config_paths()])
+        return "ok" if ok else "failed"
+    except Exception as ex:
+        app.logger.warning("Agent-Konfiguration nicht geschrieben: %s", ex)
+        return "failed"
 
 
 @app.route("/api/agent-scripts", methods=["GET"])
@@ -4727,13 +4808,17 @@ def api_agent_scripts_list():
     client = get_client()
     out = []
     for key, meta in _AGENT_SCRIPTS_CATALOG.items():
-        agent_path = cfg.wiki_path(meta["agent_relpath"])
+        agent_path = _agent_script_path(key)
+        installed = client.exists(agent_path)
+        current = client.read_text(agent_path) if installed else None
+        shipped = (_AGENT_SCRIPTS_DIR / meta["template"]).read_text(encoding="utf-8")
         out.append({
             "key":         key,
             "filename":    meta["filename"],
             "description": meta["description"],
             "agent_path":  agent_path,
-            "installed":   client.exists(agent_path),
+            "installed":   installed,
+            "outdated":    installed and current != shipped,
         })
     return jsonify({"scripts": out})
 
@@ -4773,13 +4858,21 @@ def api_agent_scripts_install(key: str):
     content = src.read_text(encoding="utf-8")
 
     client = get_client()
-    target = cfg.wiki_path(meta["agent_relpath"])
+    target = _agent_script_path(key)
     if client.exists(target) and not overwrite:
         return jsonify({
             "status": "exists",
             "target": target,
             "message": "File already exists. Set overwrite=true to replace.",
         }), 409
+
+    # Eigene Anpassungen nicht verlieren: vorhandene Datei vorher sichern
+    backup = ""
+    previous = client.read_text(target) if client.exists(target) else None
+    if previous is not None and previous != content:
+        backup = f"{target}.bak-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        if not client.write_text(backup, previous):
+            return jsonify({"status": "error", "error": f"Could not write backup {backup}"}), 500
 
     if not client.write_text(target, content):
         return jsonify({
@@ -4790,6 +4883,8 @@ def api_agent_scripts_install(key: str):
     return jsonify({
         "status": "ok",
         "target": target,
+        "backup": backup,
+        "agent_config": _sync_agent_config(force=True),
         "bytes":  len(content.encode("utf-8")),
     })
 
@@ -4809,7 +4904,9 @@ def api_briefing_run():
 
     # Briefing-spezifische ENV + den TZ aus der Config. TELEGRAM_*, HASS_*
     # werden NICHT hier gesetzt — die liegen im Environment des Hermes-Hosts.
-    env_extra = cfg.briefing_env()
+    # Telegram nur beim geplanten Lauf, nicht bei jedem Klick auf „Jetzt erzeugen“.
+    env_extra = {**cfg.briefing_env(), "BRIEFING_TELEGRAM": "0"}
+    _sync_agent_config()
 
     # Aufruf via python3 — explizit, damit es auf beiden Backends gleich aussieht.
     result = client.run(
@@ -4831,6 +4928,7 @@ _BRIEFING_KEYS = (
     "briefing_github_user",
     "briefing_weather_lat", "briefing_weather_lon", "briefing_weather_tz",
     "briefing_forum_rss", "briefing_bvg_stop",
+    "briefing_weather_label", "briefing_crypto", "briefing_hass_url",
 )
 
 
@@ -4849,7 +4947,7 @@ def api_briefing_config_post():
         return jsonify({"error": "JSON-Objekt erwartet"}), 400
     patch = {k: v for k, v in payload.items() if k in _BRIEFING_KEYS}
     cfg.update(patch)
-    return jsonify({"status": "ok", "saved": list(patch.keys())})
+    return jsonify({"status": "ok", "saved": list(patch.keys()), "agent_config": _sync_agent_config()})
 
 
 # --------------------------------------------------------------------
