@@ -1048,7 +1048,31 @@ class ChatJob:
         self._turn: Optional[hermes_live.Turn] = None
         self._handle = None
         self._stop_requested = False
+        self._stop_at = 0.0
         self._last_find = 0.0
+        self._last_message: Optional[int] = 0 if self.is_new else None
+
+    def remember_last_message(self) -> None:
+        """Merkt sich im Hintergrund, wo der Verlauf vor dieser Nachricht endete."""
+        if self._last_message is not None or not self.session_id:
+            return
+
+        def _load():
+            data = get_messages(self.session_id, limit=20)
+            if not data.get("error"):
+                self._last_message = max([int(m["id"]) for m in data.get("messages") or []], default=0)
+        threading.Thread(target=_load, daemon=True, name=f"chat-last-{self.id}").start()
+
+    def stored_answer(self) -> Optional[Dict[str, Any]]:
+        """Fertige Antwort auf diese Nachricht aus Hermes' Datenbank, falls sie dort steht."""
+        if self._last_message is None or not self.session_id:
+            return None
+        msgs = get_messages(self.session_id, limit=20).get("messages") or []
+        last = msgs[-1] if msgs else None
+        if last and last["role"] == "assistant" and not last["tool_calls"] and last["content"].strip() \
+                and int(last["id"]) > self._last_message:
+            return last
+        return None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -1079,6 +1103,9 @@ _JOBS_LOCK = threading.Lock()
 # den alle Prozesse lesen können; Stopp-Wünsche laufen über eine Marker-Datei.
 # ---------------------------------------------------------------------------
 _JOB_DIR = DATA_DIR / "chat_jobs"
+HEARTBEAT_EVERY = 10.0       # so oft meldet ein Job in seinem Schnappschuss „ich lebe“ (v1.5.3)
+HEARTBEAT_LIMIT = 90.0       # ohne Lebenszeichen gilt der Job eines anderen Prozesses als beendet
+STOP_LIMIT = 20.0            # spätestens dann ist der Chat nach „Stopp“ wieder frei
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -1112,7 +1139,7 @@ def _persist(job: "ChatJob") -> None:
 class _SharedJob:
     """Job eines anderen Portal-Prozesses (aus dem Schnappschuss gelesen)."""
 
-    def __init__(self, data: Dict[str, Any]):
+    def __init__(self, data: Dict[str, Any], age: float = 0.0):
         self.data = data
         self.id = data.get("job_id", "")
         self.status = data.get("status", "error")
@@ -1120,10 +1147,13 @@ class _SharedJob:
         self.message = data.get("message", "")
         self.started = float(data.get("started") or time.time())
         self._last_find = 0.0
-        if self.status == "running" and not _pid_alive(data.get("pid")):
-            # Der Prozess, der Hermes gestartet hat, existiert nicht mehr
+        # Die PID allein reicht nicht: Im Container bekommt das Portal nach einem Neustart
+        # oft dieselbe wieder. Eigene Jobs stehen in _JOBS und kommen nie hier an.
+        pid = data.get("pid")
+        if self.status == "running" and (pid == os.getpid() or age > HEARTBEAT_LIMIT or not _pid_alive(pid)):
             self.status = "error"
-            self.data["error"] = "Job nicht mehr bekannt (Portal neu gestartet?)"
+            self.data["error"] = ("⚠️ Das Portal wurde neu gestartet, während Hermes gearbeitet hat. "
+                                  "Was Hermes fertiggestellt hat, steht im Verlauf.")
 
     def to_dict(self) -> Dict[str, Any]:
         d = {k: v for k, v in self.data.items() if k not in ("pid", "started", "finished")}
@@ -1143,7 +1173,9 @@ def _load_shared(job_id: str) -> Optional[_SharedJob]:
     if not _JOB_ID_RE.match(job_id or ""):
         return None
     try:
-        return _SharedJob(json.loads(_job_file(job_id).read_text(encoding="utf-8")))
+        f = _job_file(job_id)
+        age = time.time() - f.stat().st_mtime
+        return _SharedJob(json.loads(f.read_text(encoding="utf-8")), age)
     except (OSError, ValueError):
         return None
 
@@ -1228,12 +1260,17 @@ def stop_job(job_id: str) -> bool:
             return True
         except OSError:
             return False
+    if not job._stop_requested:
+        job._stop_at = time.time()
     job._stop_requested = True
-    if job._handle is not None:
-        try:
-            job._handle.stop()
-        except Exception:
-            pass
+    handle = job._handle
+    if handle is not None:
+        def _stop():        # eigener Thread: über SSH kann das dauern
+            try:
+                handle.stop()
+            except Exception:
+                pass
+        threading.Thread(target=_stop, daemon=True, name=f"chat-kill-{job.id}").start()
     return True
 
 
@@ -1364,7 +1401,11 @@ def _run_job(job: ChatJob) -> None:
                 job.status = "error"
                 job.error = _friendly_error(job, res.returncode, err or out or "keine Ausgabe", timeout)
             return
+    except Exception as ex:
+        job.status, job.error = "error", f"⚠️ Fehler im Portal: {type(ex).__name__}: {str(ex)[:300]}"
     finally:
+        if job.status == "running":     # darf nicht vorkommen, wäre aber ein ewiges „arbeitet“
+            job.status, job.error = "error", "⚠️ Die Antwort wurde ohne Ergebnis beendet."
         if job.session_id is None and job.status in ("done", "stopped"):
             job.session_id = find_session_for_prompt(job.message, job.started)
         if job.is_new and job.session_id:
@@ -1410,10 +1451,23 @@ def start_job(message: str, session_id: Optional[str], cwd: Optional[str],
 
 
 def _watch_stop_marker(job: ChatJob) -> None:
-    """Stopp-Wünsche aus anderen Portal-Prozessen umsetzen (Marker-Datei)."""
+    """Begleitet jeden Job: Lebenszeichen, Stopp-Wünsche anderer Prozesse, Obergrenze für Stopp."""
     marker = _JOB_DIR / (job.id + ".stop")
+    beat = time.time()
     while job.status == "running":
         time.sleep(1.0)
+        if job._stop_requested and time.time() - job._stop_at > STOP_LIMIT and job.status == "running":
+            job.status, job.finished = "stopped", time.time()
+            job.notices.append("Hermes hat auf „Stopp“ nicht reagiert. Der Chat ist wieder frei; "
+                               "ob Hermes noch arbeitet, zeigt der Verlauf.")
+            _persist(job)
+            return
+        if time.time() - beat > HEARTBEAT_EVERY:
+            beat = time.time()
+            try:
+                os.utime(str(_job_file(job.id)))
+            except OSError:
+                _persist(job)
         try:
             if marker.exists():
                 marker.unlink()

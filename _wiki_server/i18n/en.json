@@ -519,6 +519,7 @@
     "chat.live.expired": "No longer open",
     "chat.live.waiting": "is waiting for your answer …",
     "chat.live.working": "is working …",
+    "chat.live.stopping": "stopping …",
     "chat.live.reasoning": "Reasoning",
     "chat.fold.call": "tool call",
     "chat.fold.calls": "tool calls",

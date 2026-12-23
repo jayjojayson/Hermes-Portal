@@ -2595,6 +2595,10 @@ function updateTyping() {
     if (running) {
         var start = Date.now() - (state.job.elapsed || 0) * 1000;
         var tick = function () {
+            if (state.stoppingJob && state.job && state.stoppingJob === state.job.job_id) {
+                document.getElementById('typing-elapsed').textContent = '(' + _T('chat.live.stopping') + ')';
+                return;
+            }
             var s = Math.round((Date.now() - start) / 1000);
             document.getElementById('typing-elapsed').textContent = '(' + (s >= 60 ? Math.floor(s / 60) + ' min ' : '') + (s % 60) + ' s)';
         };
@@ -2794,8 +2798,14 @@ function addLocalNote(text, isReply) {
 function stopJob() {
     var job = state.job;
     if (!job) return;
-    postJson('/api/chat/jobs/' + job.job_id + '/stop', {}).catch(function () { /* ignore */ });
-    document.getElementById('typing-elapsed').textContent = '(wird gestoppt …)';
+    state.stoppingJob = job.job_id;     // Anzeige bleibt, bis der Job wirklich beendet ist (v1.5.3)
+    document.getElementById('typing-elapsed').textContent = '(' + _T('chat.live.stopping') + ')';
+    postJson('/api/chat/jobs/' + job.job_id + '/stop', {}).catch(function (e) {
+        // 404: Der Job läuft nicht mehr. Die nächste Statusabfrage räumt dann auf.
+        if (e.status === 404 || !state.job || state.job.job_id !== job.job_id) return;
+        state.stoppingJob = null;
+        flashStatus('⚠️ ' + e.message);
+    });
 }
 
 // ---------------------------------------------------------------------

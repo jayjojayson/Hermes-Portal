@@ -16,6 +16,28 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.3] — 2026-12-23
+
+🩹 **Chat: "is working" no longer stays on after Hermes has finished, and "Stop" always ends it.**
+
+### Fixed
+- **Chat / after a portal restart:** if the portal was restarted or updated while Hermes was
+  working, the reply could stay on "is working" forever, and "Stop" did not help. Inside a
+  container the portal often gets the same process number after a restart, so the old job was
+  taken for alive. A regular sign of life now decides. Replies stuck in v1.5.2 clear
+  themselves with the update.
+- **Chat / missed completion:** when nothing arrives from Hermes for a minute, the portal
+  asks. If Hermes says twice that it is no longer working, or the finished reply is in the
+  database, the display ends. Long thinking is not cut off.
+- **Chat / Stop:** the chat is free again after about 20 seconds at the latest, even if the
+  connection to Hermes hangs. "stopping …" stays visible until then; previously the timer
+  came back after one second.
+- **Chat:** an unexpected error in the portal now ends the reply with a message instead of
+  leaving it open.
+- **SSH:** dropped connections are now noticed even while the portal is only waiting.
+
+---
+
 ## [1.5.2] — 2026-12-23
 
 👁 **Wiki: preview and copy. Usage: Ø tok/s. Kanban: the reason when a card does not end up in "Done".**

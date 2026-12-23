@@ -16,6 +16,29 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.3] — 2026-12-23
+
+🩹 **Chat: „arbeitet“ bleibt nicht mehr stehen, wenn Hermes fertig ist, und „Stopp“ beendet die Anzeige immer.**
+
+### Fixed
+- **Chat / nach einem Neustart des Portals:** Wurde das Portal neu gestartet oder
+  aktualisiert, während Hermes arbeitete, konnte die Antwort für immer als „arbeitet“
+  stehen bleiben. „Stopp“ half dann nicht. Im Container bekommt das Portal nach dem
+  Neustart oft dieselbe Prozessnummer, und der alte Job galt deshalb als lebendig. Jetzt
+  zählt ein regelmäßiges Lebenszeichen. Hängende Antworten aus v1.5.2 lösen sich mit dem
+  Update von selbst.
+- **Chat / verpasste Fertigmeldung:** Kommt eine Minute lang nichts von Hermes, fragt das
+  Portal nach. Meldet Hermes zweimal, dass es nicht mehr arbeitet, oder steht die fertige
+  Antwort in der Datenbank, endet die Anzeige. Langes Nachdenken bricht nicht ab.
+- **Chat / Stopp:** Nach spätestens etwa 20 Sekunden ist der Chat wieder frei, auch wenn die
+  Verbindung zu Hermes hängt. „wird gestoppt …“ bleibt so lange stehen; bisher lief nach
+  einer Sekunde wieder die Zeit.
+- **Chat:** Ein unerwarteter Fehler im Portal beendet die Antwort mit einer Meldung, statt
+  sie offen zu lassen.
+- **SSH:** Abgebrochene Verbindungen werden jetzt auch erkannt, wenn das Portal nur wartet.
+
+---
+
 ## [1.5.2] — 2026-12-23
 
 👁 **Wiki: Vorschau und Kopieren. Verbrauch: Ø tok/s. Kanban: Grund, wenn eine Karte nicht unter „Erledigt“ landet.**

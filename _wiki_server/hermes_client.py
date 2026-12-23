@@ -588,6 +588,8 @@ class _SSHBackend:
                     client = paramiko.SSHClient()
                     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
                     client.connect(**kwargs)
+                    # Tote Verbindungen fallen sonst nie auf, wenn gerade nur gelesen wird
+                    client.get_transport().set_keepalive(30)
                     self._client = client
                     self._sftp = client.open_sftp()
                     self._last_connect_error = ""

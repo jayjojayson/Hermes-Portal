@@ -41,6 +41,8 @@ from hermes_client import get_client
 RESULT_LIMIT = 4000          # Zeichen eines Tool-Ergebnisses in der Live-Ansicht
 DETECT_TTL = 600             # Sekunden, die die Erkennung gültig bleibt
 STOP_GRACE = 8.0             # so lange darf Hermes nach „Stopp“ noch aufräumen
+QUIET_AFTER = 60.0           # so lange ohne Nachricht von Hermes, dann nachfragen (v1.5.3)
+QUIET_EVERY = 30.0           # Abstand der Nachfragen, solange es still bleibt
 LINGER = 15.0                # Prozess nach einer neuen Session offen halten (Titel)
 START_TIMEOUT = 90.0         # erster Start des Gateways kann dauern
 
@@ -553,6 +555,11 @@ class Turn:
         self._ask_no = 0
         self._ask_lock = threading.Lock()
         self._sent: Dict[int, str] = {}
+        self._status_ids: set = set()    # offene Nachfragen „arbeitest du noch?“
+        self._idle = 0                   # wie oft in Folge Hermes „nein“ gesagt hat
+        self._answer: Optional[Dict[str, Any]] = None     # fertige Antwort laut Datenbank
+        self._answer_seen = 0
+        self._checking = False
 
     # -- Aufbau ---------------------------------------------------------
     def _result(self, rid: int, timeout: float) -> Dict[str, Any]:
@@ -650,17 +657,30 @@ class Turn:
         for frame in early:
             if self._handle(frame):
                 return
-        last = time.time()
+        last = heard = checked = time.time()
         while True:
             if job._stop_requested and stop_at is None:
                 stop_at = time.time() + STOP_GRACE
-                self.interrupt()
+                # Eigener Thread: Hängt die Verbindung, darf das den Stopp nicht aufhalten
+                threading.Thread(target=self.interrupt, daemon=True, name="live-interrupt").start()
             frame = self.conn.get(0.3)
             now = time.time()
+            if frame is not None and self._is_progress(frame):
+                heard = checked = now
+                self._idle = self._answer_seen = 0
+            elif self.asks:
+                heard = checked = now           # Hermes wartet auf den Menschen
+            elif now - heard > QUIET_AFTER and now - checked > QUIET_EVERY and not self._checking:
+                checked = now
+                self._checking = True
+                threading.Thread(target=self._check, daemon=True, name="live-check").start()
             if self.asks:
                 deadline += now - last          # Wartezeit auf den Menschen zählt nicht
             last = now
             if frame is not None and self._handle(frame):
+                return
+            if stop_at is None and (self._idle >= 2 or self._answer_seen >= 2):
+                self._complete_missed()
                 return
             if stop_at is not None and now > stop_at:
                 job.status = "stopped"
@@ -672,13 +692,52 @@ class Turn:
                              "Den Timeout kannst du unter **Settings → 🛰️ App → Chat-Timeout** erhöhen.")
                 return
 
+    # -- Fertigmeldung verpasst? (v1.5.3) --------------------------------
+    def _check(self) -> None:
+        """Fragt nach, wenn es lange still ist. Läuft in einem eigenen Thread.
+
+        Stille allein beendet nichts, ein Modell kann lange nachdenken. Beendet wird erst,
+        wenn Hermes zweimal „arbeitet nicht“ meldet oder die fertige Antwort bei zwei
+        Nachfragen in der Datenbank steht und dazwischen nichts mehr kam.
+        """
+        try:
+            answer = self.job.stored_answer()
+            if answer and self._answer and answer["id"] == self._answer["id"]:
+                self._answer_seen += 1
+            else:
+                self._answer_seen = 1 if answer else 0
+            self._answer = answer
+            self._status_ids.add(self.conn.call("session.status", {"session_id": self.sid}))
+        except Exception:
+            pass                        # nur eine Nachfrage, der Chat läuft ohne sie weiter
+        finally:
+            self._checking = False
+
+    def _is_progress(self, frame: Dict[str, Any]) -> bool:
+        """Zeigt diese Nachricht, dass Hermes an unserer Antwort arbeitet?"""
+        params = frame.get("params") if isinstance(frame.get("params"), dict) else {}
+        return bool(frame.get("method")) and self._mine(params) and params.get("type") != "session.info"
+
+    def _status_reply(self, frame: Dict[str, Any]) -> None:
+        self._status_ids.discard(frame.get("id"))
+        res = frame.get("result")
+        m = re.search(r"Agent Running:\s*(Yes|No)\b", str(res.get("output") or "")) if isinstance(res, dict) else None
+        if m:                           # andere Versionen antworten anders: dann zählt nur die Datenbank
+            self._idle = self._idle + 1 if m.group(1) == "No" else 0
+
+    def _complete_missed(self) -> None:
+        text = (self._answer or {}).get("content") or ""
+        self._complete(text, "complete", {})
+        self.job.notices.append("Hermes war schon fertig, die Meldung darüber kam aber nicht an."
+                                + ("" if text else " Eine Abschlussantwort hat Hermes nicht gespeichert."))
+
     def interrupt(self) -> None:
         params: Dict[str, Any] = {"session_id": self.sid}
         if self.conn.kind == "ws" and self.generation is not None:
             params["execution_generation"] = self.generation
         try:
             self.conn.call("session.interrupt", params)
-        except LiveClosed:
+        except Exception:
             pass
 
     def _mine(self, params: Dict[str, Any]) -> bool:
@@ -700,6 +759,9 @@ class Turn:
                 self._drop_asks()
             return False
         if not method:
+            if frame.get("id") in self._status_ids:
+                self._status_reply(frame)
+                return False
             if frame.get("error") and frame.get("id") in self._sent:
                 self.log.add("note", text="⚠️ " + _err_text(frame["error"]))
             return False
@@ -896,6 +958,7 @@ def run_turn(job, timeout: float, on_open: Optional[Callable[[], None]] = None) 
         conn = _open_ws() if info["transport"] == "ws" else _open_stdio(info, job)
         turn = Turn(job, conn, info)
         job._turn = turn
+        job.remember_last_message()
         turn.start()
         job.transport = conn.kind
         if on_open:

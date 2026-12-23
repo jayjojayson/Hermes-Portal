@@ -6,6 +6,7 @@ class Script:
 
     def __init__(self, ws=False):
         self.ws, self.sid, self.waiting, self.log = ws, "s1", "", []
+        self.idle = False
 
     def event(self, kind, **payload):
         params = {"type": kind, "session_id": self.sid, "payload": payload}
@@ -25,6 +26,7 @@ class Script:
             return [ok(scope="session")]
         if method == "prompt.submit":
             text = params["text"]
+            self.idle = "ruht" in text
             out = [ok(status="streaming", admission_id="adm1")]
             other = self.event("message.delta", text="FREMD")
             other["params"]["session_id"] = "andere"
@@ -51,6 +53,8 @@ class Script:
                     self.event("message.complete", text="Fertig: " + answer, status="complete")]
         if rid == "srv1" and "result" in frame:
             return [self.event("message.complete", text="Farbe " + frame["result"]["answers"]["q1"], status="complete")]
+        if method == "session.status":
+            return [ok(output="Hermes TUI Status\n\nAgent Running: " + ("No" if self.idle else "Yes"))]
         if method == "session.interrupt":
             return [ok(), self.event("message.complete", text="Hallo Welt", status="interrupted")]
         return []

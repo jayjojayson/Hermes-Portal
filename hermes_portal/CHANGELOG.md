@@ -3,6 +3,13 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.3
+
+- **🩹 Chat bleibt nicht mehr auf „arbeitet“ stehen,** wenn Hermes längst
+  fertig ist, auch nicht nach einem Neustart oder Update des Add-ons.
+  Hängende Antworten aus 1.5.2 lösen sich mit dem Update.
+- **⏹ „Stopp“ gibt den Chat immer frei,** spätestens nach etwa 20 Sekunden.
+
 ## 1.5.2
 
 - **👁 Wiki-Vorschau:** Beim Bearbeiten und Anlegen zeigt „Vorschau“ neben dem
