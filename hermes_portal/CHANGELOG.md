@@ -3,6 +3,17 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.2
+
+- **👁 Wiki-Vorschau:** Beim Bearbeiten und Anlegen zeigt „Vorschau“ neben dem
+  Text, wie die fertige Seite aussieht.
+- **📋 Wiki kopieren:** Ein Klick kopiert den ganzen Beitrag, formatiert oder
+  als Markdown, je nach Zielprogramm.
+- **📊 Ø tok/s je Modell** unter Verbrauch (Näherungswert), Tabelle in voller
+  Breite.
+- **🗂️ Kanban zeigt den Grund,** wenn Hermes an einer Karte gearbeitet hat, sie
+  aber nicht unter „Erledigt“ steht.
+
 ## 1.5.1
 
 - **📈 Verlauf für CPU und RAM:** Klick auf den Wert im Dashboard öffnet ein

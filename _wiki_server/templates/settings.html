@@ -1926,6 +1926,9 @@
         font-size: 0.64rem; color: var(--text-secondary); font-family: var(--mono); white-space: nowrap;
     }
     #tab-content-usage .usage-range-note { font-size: 0.74rem; color: var(--text-secondary); margin-top: 0.5rem; }
+    /* display:table statt block, sonst füllen die Spalten die Breite nicht */
+    #tab-content-usage .usage-table-wrap { overflow-x: auto; }
+    #tab-content-usage .usage-table-wrap .cron-table { display: table; }
     #tab-content-usage .usage-range-models { margin-top: 0.6rem; font-size: 0.85rem; }
     #tab-content-usage .usage-range-models summary { cursor: pointer; color: var(--text-secondary); }
     #tab-content-usage .usage-src-hint { font-size: 0.74rem; color: var(--text-secondary); margin-top: 0.4rem; }
@@ -3008,16 +3011,28 @@ function loadUsageOverview(days) {
         if (mt) {
             if (!models.length) { mt.innerHTML = '<p style="color:var(--text-secondary)">Keine Daten im Zeitraum.</p>'; }
             else {
-                var h = '<table class="cron-table"><thead><tr><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th><th>Total</th></tr></thead><tbody>';
-                models.forEach(function(e) {
-                    h += '<tr><td><code>' + escHtml(e[0]) + '</code></td><td>' + e[1].calls + '</td><td>' +
-                         fmtNum(e[1].in) + '</td><td>' + fmtNum(e[1].out) + '</td><td><strong>' + fmtNum(e[1].total) + '</strong></td></tr>';
-                });
-                mt.innerHTML = h + '</tbody></table>';
+                mt.innerHTML = usageModelTable(models);
             }
         }
     })
     .catch(function() { if (sumEl) sumEl.textContent = '⚠️ Verlauf konnte nicht geladen werden.'; });
+}
+
+// Tabelle „Verbrauch nach Modell“ für Tag und Zeitraum. models: [[Name, Werte], …]
+function usageModelTable(models) {
+    var tip = escHtml(window.t('usage.tok_s_hint')), timed = false;
+    var rows = models.map(function(e) {
+        var v = e[1], speed = '—';
+        if (v.tok_s != null) {
+            timed = true;
+            speed = '≈ ' + v.tok_s.toLocaleString(window.HP_LANG, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        }
+        return '<tr><td><code>' + escHtml(e[0]) + '</code></td><td>' + v.calls + '</td><td>' + fmtNum(v.in) + '</td><td>' +
+            fmtNum(v.out) + '</td><td title="' + tip + '">' + speed + '</td><td><strong>' + fmtNum(v.total) + '</strong></td></tr>';
+    }).join('');
+    return '<div class="usage-table-wrap"><table class="cron-table"><thead><tr><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th>' +
+        '<th title="' + tip + '">Ø tok/s</th><th>Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<div class="usage-range-note">' + escHtml(window.t(timed ? 'usage.tok_s_hint' : 'usage.tok_s_none')) + '</div>';
 }
 
 function _markSelectedDay() {
@@ -3174,17 +3189,7 @@ function loadUsage(date) {
         var modelDiv = document.getElementById('usage-model-table');
         if (modelDiv && tok.by_model && Object.keys(tok.by_model).length > 0) {
             var models = Object.entries(tok.by_model).sort(function(a,b){ return b[1].total - a[1].total; });
-            var mtHtml = '<table class="cron-table"><thead><tr><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th><th>Total</th></tr></thead><tbody>';
-            models.forEach(function(entry) {
-                var mn = entry[0], mv = entry[1];
-                mtHtml += '<tr><td><code>' + escHtml(mn) + '</code></td>';
-                mtHtml += '<td>' + mv.calls + '</td>';
-                mtHtml += '<td>' + fmtNum(mv.in) + '</td>';
-                mtHtml += '<td>' + fmtNum(mv.out) + '</td>';
-                mtHtml += '<td><strong>' + fmtNum(mv.total) + '</strong></td></tr>';
-            });
-            mtHtml += '</tbody></table>';
-            modelDiv.innerHTML = mtHtml;
+            modelDiv.innerHTML = usageModelTable(models);
         } else if (modelDiv) {
             modelDiv.innerHTML = '<p style="color:var(--text-secondary);font-size:0.85rem;">Keine Daten für diesen Tag.</p>';
         }

@@ -13,6 +13,7 @@
     <button type="button" class="md-tb-btn" title="Nummerierte Liste"      onclick="mdToolbar('ol')">1.&nbsp;Liste</button>
     <span class="md-tb-sep"></span>
     <button type="button" class="md-tb-btn" title="Link einfügen"          onclick="mdToolbar('link')">🔗 Link</button>
+    <button type="button" class="md-tb-btn md-tb-preview" id="md-preview-btn" aria-pressed="false" aria-controls="md-preview">👁 {{ t('wiki.preview') }}</button>
 </div>
 
 <style>
@@ -32,9 +33,22 @@
 .md-tb-btn:hover { background: var(--surface3); border-color: var(--border); }
 .md-tb-btn:active { background: var(--accent-glow); }
 .md-tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
-.md-toolbar + textarea {
+.md-toolbar + textarea, .md-toolbar + .md-split textarea {
     border-top-left-radius: 0 !important;
     border-top-right-radius: 0 !important;
+}
+.md-tb-preview { margin-left: auto; border-color: var(--border); }
+.md-tb-preview[aria-pressed=true] { background: var(--accent-glow); border-color: var(--accent); }
+.md-split.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.md-split.on textarea { min-height: 60vh; border-top-left-radius: 0; }
+.md-preview {
+    border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; background: var(--surface);
+    overflow: auto; overflow-wrap: anywhere; box-sizing: border-box; max-height: 75vh;
+}
+.md-preview[hidden] { display: none; }
+@media (max-width: 900px) {
+    .md-split.on { grid-template-columns: minmax(0, 1fr); }
+    .md-split.on textarea { min-height: 240px; }
 }
 </style>
 
@@ -117,6 +131,59 @@
             }
         }
     };
+
+    // Live-Vorschau: der Server rendert, damit sie genau der fertigen Seite entspricht
+    document.addEventListener('DOMContentLoaded', function() {
+        var ta = document.getElementById('content'), btn = document.getElementById('md-preview-btn');
+        if (!ta || !btn) return;
+        var split = document.createElement('div'), box = document.createElement('div');
+        split.className = 'md-split';
+        box.className = 'md-preview page-content rendered-content';
+        box.id = 'md-preview';
+        box.hidden = true;
+        ta.parentNode.insertBefore(split, ta);
+        split.appendChild(ta);
+        split.appendChild(box);
+        var shown = null, seq = 0, changedAt = 0;
+
+        function render() {
+            var text = ta.value, my = ++seq;
+            shown = text;
+            fetch('/api/wiki/preview', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text })
+            }).then(function(r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function(d) {
+                if (my !== seq) return;         // eine neuere Anfrage läuft schon
+                box.innerHTML = d.html;
+                if (!d.html) box.textContent = window.t('wiki.preview_empty');
+                // Links nicht im Editor öffnen, sonst wäre der Text weg
+                box.querySelectorAll('a[href]').forEach(function(a) { a.target = '_blank'; a.rel = 'noopener'; });
+            }).catch(function(e) {
+                if (my === seq) box.textContent = '⚠️ ' + window.t('wiki.preview_error') + ' ' + e.message;
+            });
+        }
+        // Abgleich statt input-Event: Toolbar und Bild-Upload ändern den Text ohne Event
+        var seen = ta.value;
+        setInterval(function() {
+            if (box.hidden) return;
+            if (ta.value !== seen) { seen = ta.value; changedAt = Date.now(); }
+            else if (seen !== shown && Date.now() - changedAt >= 300) render();
+        }, 150);
+        btn.addEventListener('click', function() {
+            var on = box.hidden;
+            box.hidden = !on;
+            split.classList.toggle('on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (on) { seen = ta.value; render(); }
+        });
+        // Beim Scrollen im Text ungefähr mitlaufen
+        ta.addEventListener('scroll', function() {
+            var max = ta.scrollHeight - ta.clientHeight;
+            if (!box.hidden && max > 0) box.scrollTop = ta.scrollTop / max * (box.scrollHeight - box.clientHeight);
+        });
+    });
 
     // Tastaturkürzel auf textarea
     document.addEventListener('keydown', function(ev) {

@@ -71,6 +71,7 @@
     </div>
     <div class="page-toolbar-right">
         <a href="{{ url_for('edit_page', section=section, page_id=page_id) }}" class="btn btn-sm">✏️ Bearbeiten</a>
+        <button class="btn btn-sm" type="button" id="copy-page" title="{{ t('wiki.copy_hint') }}">📋 {{ t('wiki.copy') }}</button>
         <button onclick="window.print()" class="btn btn-sm" type="button">🖨️ Drucken</button>
         <a href="{{ url_for('delete_page', section=section, page_id=page_id) }}" class="btn btn-sm btn-danger" onclick="return confirm('Möchtest du diese Seite wirklich löschen?')">🗑️ Löschen</a>
     </div>
@@ -109,6 +110,61 @@ document.addEventListener('keydown', (e) => {
         e.target.selectionStart = e.target.selectionEnd = start + 2;
     }
 });
+
+// Ganzen Beitrag kopieren: formatiert für Word, Mail & Co., als Markdown für Texteditoren.
+// Über das copy-Event, weil navigator.clipboard ohne HTTPS nicht verfügbar ist.
+(function () {
+    var btn = document.getElementById('copy-page'), label = btn.textContent, timer;
+    var title = {{ title|string|tojson }}, body = {{ raw_content|tojson }};
+    var first = (body.match(/^# +(.+)/) || [])[1];
+    var hasTitle = first && first.trim() === title.trim();
+    var markdown = hasTitle ? body : '# ' + title + '\n\n' + body;
+
+    function html() {
+        var box = document.createElement('div');
+        box.innerHTML = document.querySelector('.rendered-content').innerHTML;
+        if (!hasTitle) {
+            var h = document.createElement('h1');
+            h.textContent = title;
+            box.insertBefore(h, box.firstChild);
+        }
+        // Außerhalb des Portals funktionieren nur vollständige Adressen
+        box.querySelectorAll('a[href]').forEach(function (a) { a.setAttribute('href', a.href); });
+        box.querySelectorAll('img[src]').forEach(function (i) { i.setAttribute('src', i.src); });
+        return box.innerHTML;
+    }
+    function legacyCopy() {
+        var done = false, content = html();
+        function onCopy(e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.clipboardData.setData('text/html', content);
+            e.clipboardData.setData('text/plain', markdown);
+            done = true;
+        }
+        var ta = document.createElement('textarea');      // Safari kopiert nur mit Auswahl
+        ta.value = markdown;
+        ta.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.addEventListener('copy', onCopy, true);
+        try { done = document.execCommand('copy') && done; } catch (e) { done = false; }
+        document.removeEventListener('copy', onCopy, true);
+        ta.remove();
+        return done;
+    }
+    function report(ok) {
+        btn.textContent = ok ? '✓ ' + window.t('wiki.copied') : '⚠️ ' + window.t('wiki.copy_failed');
+        clearTimeout(timer);
+        timer = setTimeout(function () { btn.textContent = label; }, 2000);
+    }
+    btn.addEventListener('click', function () {
+        if (legacyCopy()) { report(true); btn.focus(); }
+        else if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(markdown).then(function () { report(true); }, function () { report(false); });
+        } else report(false);
+    });
+})();
 
 // Wikilinks auch direkt öffnen (Shift+Click öffnet in neuem Tab)
 document.querySelectorAll('.wikilink').forEach(link => {

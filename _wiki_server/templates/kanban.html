@@ -50,6 +50,9 @@
 .kb-panel h3 { margin: 18px 0 6px; font-size: 0.92rem; color: var(--text-secondary); }
 .kb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; background: var(--bg-primary); padding: 10px; border-radius: 6px; }
 .kb-panel pre.kb-text { max-height: 320px; overflow: auto; font-size: 0.78rem; }
+.kb-hint { display: block; margin-top: 6px; font-size: 0.78rem; color: var(--warning-color, #f59e0b); overflow-wrap: anywhere; }
+.kb-panel .kb-hint { font-size: 0.88rem; margin: 12px 0; padding: 10px; border: 1px solid currentColor; border-radius: 6px; }
+.kb-hint small { display: block; margin-top: 6px; color: var(--text-secondary); max-height: 8em; overflow-y: auto; }
 .kb-err { color: #ef4444; font-size: 0.88rem; }
 </style>
 {% endblock %}
@@ -131,6 +134,12 @@
     }
     function q() { return '?board=' + encodeURIComponent(board); }
     function when(ts) { return ts ? new Date(ts * 1000).toLocaleString(window.HP_LANG, { dateStyle: 'short', timeStyle: 'short' }) : ''; }
+    function statusName(st) { var k = 'kanban.status.' + st, s = T(k); return s === k ? st : s; }
+    function hint(h, full) {
+        var box = el('div', 'kb-hint', '⚠️ ' + T('kanban.hint.' + h.kind) + (full ? ' ' + T('kanban.hint_more.' + h.kind) : ''));
+        if (h.text && (full || h.kind !== 'unreported')) box.appendChild(el('small', '', full ? h.text : h.text.slice(0, 160)));
+        return box;
+    }
     function message(text) { $('kb-msg').hidden = !text; $('kb-msg').textContent = text || ''; }
 
     function load(force) {
@@ -172,7 +181,7 @@
                 : function (a, b) { return (b.priority || 0) - (a.priority || 0) || (a.created_at || 0) - (b.created_at || 0); });
             var col = el('section', 'kb-col');
             col.dataset.status = st;
-            var h = el('h2', '', T('kanban.status.' + st));
+            var h = el('h2', '', statusName(st));
             h.appendChild(el('span', '', tasks.length));
             col.appendChild(h);
             if (!tasks.length) col.appendChild(el('div', 'kb-empty', T('kanban.empty')));
@@ -186,6 +195,7 @@
                 if (t.assignee) foot.appendChild(el('span', 'kb-tag', t.assignee));
                 foot.appendChild(el('small', '', ' ' + when(t.completed_at || t.started_at || t.created_at)));
                 c.appendChild(foot);
+                if (t.hint) c.appendChild(hint(t.hint));
                 c.onclick = function () { show(t.id); };
                 col.appendChild(c);
             });
@@ -236,9 +246,10 @@
         p.appendChild(close);
         p.appendChild(el('h2', '', t.title));
         var meta = el('div', 'kb-row');
-        meta.appendChild(el('span', 'kb-tag', T('kanban.status.' + t.status)));
+        meta.appendChild(el('span', 'kb-tag', statusName(t.status)));
         meta.appendChild(el('small', '', T('kanban.created') + ' ' + when(t.created_at) + (t.created_by ? ' · ' + t.created_by : '') + ' · ' + t.id));
         p.appendChild(meta);
+        if (t.hint) p.appendChild(hint(t.hint, true));
         var err = el('div', 'kb-err');
 
         function post(path, body, btn) {

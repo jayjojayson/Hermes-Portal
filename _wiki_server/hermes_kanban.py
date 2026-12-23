@@ -7,6 +7,9 @@ installierten Hermes-Version. Geprüft mit Hermes 0.16, 0.19 und 1.0.8.
 
 Ältere Versionen melden auch bei abgelehnten Aktionen Exit-Code 0. Deshalb liest das
 Portal den Status nach jeder Aktion neu und vergleicht.
+
+Einzige Ausnahme von der CLI: Warum eine Karte nach einem Lauf nicht unter „Erledigt“
+steht, sagt ``list`` nicht. Diesen Grund liest das Portal nur lesend aus ``task_runs``.
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ import json
 import re
 from typing import Any, Dict, List, Tuple
 
+from hermes_chat import run_host_script
 from hermes_client import CmdResult, get_client
 
 STATUSES = ("triage", "todo", "scheduled", "ready", "running", "blocked", "review", "done")
@@ -32,6 +36,19 @@ ACTIONS: Dict[str, Tuple[str, ...]] = {
 _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]{1,63}$")
 _BOARD_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,63}$")
 _PROFILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+
+
+# Letzter beendeter Lauf aller Karten, die nicht erledigt sind
+_RUNS_SCRIPT = r'''
+import json, sqlite3, sys
+con = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=5)
+rows = con.execute(
+    "SELECT r.task_id, r.outcome, r.error, r.summary FROM task_runs r JOIN tasks t ON t.id = r.task_id "
+    "WHERE t.status NOT IN ('done', 'archived', 'running') AND r.id = "
+    "(SELECT MAX(id) FROM task_runs WHERE task_id = r.task_id AND ended_at IS NOT NULL)").fetchall()
+print(json.dumps({"runs": {r[0]: {"outcome": r[1], "error": (r[2] or "")[:2000], "summary": (r[3] or "")[:2000]}
+                           for r in rows}}))
+'''
 
 
 class KanbanError(Exception):
@@ -98,6 +115,28 @@ def _signature(db_path: str) -> str:
     return "|".join(str(client.mtime(db_path + ext) or 0) for ext in ("", "-wal"))
 
 
+def _hint(status: Any, run: Any) -> Any:
+    """Warum eine Karte nach ihrem letzten Lauf nicht erledigt ist, sonst ``None``.
+
+    ``unreported``: Hermes hat gearbeitet und normal aufgehört, die Karte aber nicht als
+    erledigt gemeldet. Hermes wertet das als Fehlschlag, startet die Karte neu und
+    blockiert sie am Ende, auch wenn die Aufgabe längst erfüllt ist.
+    """
+    if status in ("done", "archived", "running", "review") or not isinstance(run, dict):
+        return None
+    error, outcome = str(run.get("error") or "").strip(), run.get("outcome")
+    if "protocol violation" in error:
+        return {"kind": "unreported", "text": error[:600]}
+    if outcome == "blocked":
+        return {"kind": "blocked", "text": str(run.get("summary") or error).strip()[:600]}
+    return {"kind": "failed", "text": error[:600]} if error else None
+
+
+def _last_runs(db_path: str) -> Dict[str, Any]:
+    data = run_host_script(_RUNS_SCRIPT, db_path, timeout=20, what="die Kanban-Läufe")
+    return data.get("runs") or {}       # ohne Grund ist das Board weiter benutzbar
+
+
 def overview(board: str = "", sig: str = "", db_path: str = "") -> Dict[str, Any]:
     """Boards und Aufgaben. Hat sich seit ``sig`` nichts geändert: ``{"unchanged": True}``."""
     if sig and db_path.endswith(".db") and sig == _signature(db_path):
@@ -107,20 +146,27 @@ def overview(board: str = "", sig: str = "", db_path: str = "") -> Dict[str, Any
         or next((b for b in bs if b.get("is_current")), None) or (bs[0] if bs else None)
     if cur is None:
         return {"boards": [], "board": "", "tasks": [], "sig": "", "statuses": STATUSES}
+    # Vor der Liste lesen: Ändert sich danach etwas, fällt es bei der nächsten Abfrage auf
+    new_sig = _signature(cur.get("db_path") or "")
     tasks = _json(_run(["list", "--json"], cur["slug"]))
     if isinstance(tasks, dict):
         tasks = tasks.get("tasks") or []
     keep = ("id", "title", "assignee", "status", "priority", "created_by", "created_at", "started_at",
-            "completed_at", "scheduled_until", "last_failure_error")
+            "completed_at", "scheduled_until")
+    worked = any(t.get("started_at") and t.get("status") not in ("done", "running") for t in tasks)
+    runs = _last_runs(cur["db_path"]) if worked and cur.get("db_path") else {}
     out = []
     for t in tasks:
         row = {k: t.get(k) for k in keep}
         row["preview"] = str(t.get("body") or "")[:160]
         row["actions"] = ACTIONS.get(str(t.get("status")), ())
+        row["hint"] = _hint(t.get("status"), runs.get(t.get("id")))
         out.append(row)
+    # Einen Status, den das Portal noch nicht kennt, trotzdem anzeigen
+    extra = sorted({str(t.get("status")) for t in tasks} - set(STATUSES) - {"archived"})
     return {"boards": [{k: v for k, v in b.items() if k != "db_path"} for b in bs], "board": cur["slug"],
-            "db_path": cur.get("db_path") or "", "tasks": out, "sig": _signature(cur.get("db_path") or ""),
-            "statuses": STATUSES}
+            "db_path": cur.get("db_path") or "", "tasks": out, "sig": new_sig,
+            "statuses": [*STATUSES, *extra]}
 
 
 def assignees(board: str = "") -> List[str]:
@@ -136,6 +182,8 @@ def detail(task_id: str, board: str = "") -> Dict[str, Any]:
     data = _json(_run(["show", tid, "--json"], board))
     task = data.get("task") or {}
     task["actions"] = ACTIONS.get(str(task.get("status")), ())
+    ended = [r for r in data.get("runs") or [] if isinstance(r, dict) and r.get("ended_at")]
+    task["hint"] = _hint(task.get("status"), ended[-1] if ended else None)
     return {"task": task, "summary": data.get("latest_summary"), "parents": data.get("parents") or [],
             "children": data.get("children") or [], "comments": data.get("comments") or [],
             "runs": (data.get("runs") or [])[-20:], "events": (data.get("events") or [])[-60:]}
@@ -199,12 +247,16 @@ def assign(task_id: str, profile: str, board: str = "") -> None:
 def act(task_id: str, action: str, text: str = "", board: str = "") -> Dict[str, Any]:
     """Führt eine Aktion aus und prüft am neuen Status, ob Hermes sie angenommen hat."""
     tid = _check(_TASK_RE, task_id, "Aufgabe")
-    before = str(detail(tid, board)["task"].get("status"))
+    task = detail(tid, board)["task"]
+    before = str(task.get("status"))
     if action not in ACTIONS.get(before, ()):
         raise KanbanError(f"Das geht im Status „{before}“ nicht (mehr).", "state")
     text = (text or "").strip()[:4000]
     timeout = 45
     if action == "complete":
+        # Neuere Versionen lehnen einen Abschluss ohne Ergebnis ab
+        if not text and before != "review" and not task.get("result"):
+            text = "Im Portal als erledigt markiert"
         args = ["complete"] + (["--result=" + text] if text else []) + ["--", tid]
     elif action == "block":
         args = ["block", "--", tid] + ([text] if text else [])

@@ -39,7 +39,7 @@ remote via SSH) und stellt seine Daten und Werkzeuge in einer Dark-Mode-Web-UI
 zur Verfügung:
 
 - **🏠 Dashboard** — Agent-Status, offene Aufgaben, News-Schlagzeilen, System-Stats (CPU/RAM/Disk; Klick auf CPU oder RAM zeigt den Verlauf bis 24 Stunden)
-- **📚 Wiki** — Markdown-Editor mit Toolbar, Tags, Volltextsuche, .md-Import/-Export
+- **📚 Wiki** — Markdown-Editor mit Toolbar und Live-Vorschau, ganzer Beitrag per Klick kopierbar, Tags, Volltextsuche, .md-Import/-Export
 - **📰 News** — RSS-Aggregator (konfigurierbar)
 - **☕ Briefing** — täglich generiertes Briefing (Wetter, GitHub, Krypto, …)
 - **✅ Aufgaben** — Aufgabenliste mit Bearbeiter (Agent + User)
@@ -588,6 +588,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/version/check` |
 | GET | `/api/wiki/export` |
 | POST | `/api/wiki/import` |
+| POST | `/api/wiki/preview` |
 | GET | `/aufgaben` |
 | GET | `/aufgaben/` |
 | GET | `/blog/` |
@@ -758,6 +759,13 @@ unabhängig von der Seite „Aufgaben“, die weiter mit `aufgaben.md` arbeitet.
   erledigen und archivieren
 - Ergebnis, Läufe und Protokoll jeder Karte ansehen
 - Aktualisiert sich von selbst, solange die Seite sichtbar ist
+- Zeigt auf der Karte, warum sie nach einem Lauf nicht unter „Erledigt“ steht
+
+**Aufgabe erfüllt, aber nicht unter „Erledigt“?** Erledigt ist eine Karte erst, wenn das
+Modell sie bei Hermes abmeldet (Werkzeug `kanban_complete`). Manche Modelle antworten
+stattdessen nur mit Text. Hermes wertet das als Fehlschlag, startet die Karte noch einmal
+und stellt sie schließlich unter „Blockiert“. Prüfe dann das Protokoll und wähle „Als
+erledigt markieren“.
 
 **Wichtig:** Eine zugewiesene Karte in „Bereit“ arbeitet Hermes selbstständig ab,
 sobald sein Gateway läuft. Neue Karten landen deshalb zuerst unter „Ideen“, wenn du

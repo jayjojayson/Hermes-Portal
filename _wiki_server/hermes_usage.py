@@ -40,7 +40,7 @@ today = datetime.now().date()
 start = (today - timedelta(days=days - 1)).strftime("%Y-%m-%d")
 
 TOKEN = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call #\d+: model=(\S+) provider=(\S+) "
-                   r"in=(\d+) out=(\d+) total=(\d+)(?:.*?cache=(\d+)/\d+)?")
+                   r"in=(\d+) out=(\d+) total=(\d+)(?: latency=([\d.]+)s)?(?:.*?cache=(\d+)/\d+)?")
 FAILED = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?API call (?:failed|Retrying).*?provider=(\S+) .*?model=(\S+)")
 CONVO = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}.*?conversation turn:.*?model=(\S+) provider=(\S+)")
 SESSION = re.compile(r"\[(\S+?)\]")
@@ -53,14 +53,15 @@ def short(model):
 
 
 def bucket():
-    return {"in": 0, "out": 0, "total": 0, "calls": 0, "cache": 0}
+    return {"in": 0, "out": 0, "total": 0, "calls": 0, "cache": 0, "timed_out": 0, "secs": 0.0}
 
 
-def add(store, day, hour, model, i=0, o=0, t=0, c=0, cache=0):
-    d = store.setdefault(day, {"in": 0, "out": 0, "total": 0, "calls": 0, "cache": 0,
-                               "hours": {}, "models": {}})
+def add(store, day, hour, model, i=0, o=0, t=0, c=0, cache=0, secs=0.0):
+    d = store.setdefault(day, dict(bucket(), hours={}, models={}))
     for b in (d, d["hours"].setdefault(hour, bucket()), d["models"].setdefault(short(model), bucket())):
         b["in"] += i; b["out"] += o; b["total"] += t; b["calls"] += c; b["cache"] += cache
+        if o and secs > 0:      # nur Aufrufe mit Antwort und gemessener Dauer
+            b["timed_out"] += o; b["secs"] += secs
 
 
 def log_files():
@@ -91,7 +92,7 @@ def read_log():
                     m = TOKEN.match(line)
                     if m:
                         add(store, day, m.group(2), m.group(3), int(m.group(5)), int(m.group(6)),
-                            int(m.group(7)), 1, int(m.group(8) or 0))
+                            int(m.group(7)), 1, int(m.group(9) or 0), float(m.group(8) or 0))
                         s = SESSION.search(line)
                         if s:
                             seen.add(s.group(1))
@@ -182,6 +183,16 @@ def _raw(force: bool = False) -> Dict[str, Any]:
         return data
 
 
+def _speed(b: Dict[str, Any]) -> Any:
+    """Ø Antwort-Tokens pro Sekunde, oder ``None`` ohne gemessene Dauer.
+
+    ``latency`` im agent.log ist die Dauer des ganzen Aufrufs, also samt Wartezeit bis zum
+    ersten Token und etwaigen Wiederholungen. Die reine Schreibgeschwindigkeit des Modells
+    liegt darüber. Gerechnet wird Summe durch Summe, damit kurze Aufrufe nicht überwiegen.
+    """
+    return round(b["timed_out"] / b["secs"], 1) if b.get("secs") else None
+
+
 def _empty_day() -> Dict[str, Any]:
     return {"in": 0, "out": 0, "total": 0, "calls": 0, "cache": 0, "hours": {}, "models": {}}
 
@@ -235,7 +246,8 @@ def day_detail(day: str) -> Dict[str, Any]:
         "cache_efficiency": (round(100.0 * min(rec.get("cache", 0), rec["in"]) / rec["in"], 1)
                              if rec["in"] else None),
         "sessions": rec.get("sessions"),
-        "by_model": {m: {"in": b["in"], "out": b["out"], "total": b["total"], "calls": b["calls"]}
+        "by_model": {m: {"in": b["in"], "out": b["out"], "total": b["total"], "calls": b["calls"],
+                         "tok_s": _speed(b)}
                      for m, b in (rec.get("models") or {}).items()},
         "hourly": hours,
     }
@@ -248,14 +260,14 @@ def range_summary(days: int) -> Dict[str, Any]:
         return {"error": data["error"], "days": days}
     today = datetime.strptime(data["today"], "%Y-%m-%d").date()
     seq: List[Dict[str, Any]] = []
-    models: Dict[str, Dict[str, int]] = {}
+    models: Dict[str, Dict[str, Any]] = {}
     for n in range(days - 1, -1, -1):
         day = (today - timedelta(days=n)).strftime("%Y-%m-%d")
         rec = data["days"].get(day) or dict(_empty_day(), source="none")
         seq.append({"date": day, "in": rec["in"], "out": rec["out"], "total": rec["total"],
                     "calls": rec["calls"], "cache": rec.get("cache", 0), "source": rec.get("source")})
         for m, b in (rec.get("models") or {}).items():
-            agg = models.setdefault(m, {"in": 0, "out": 0, "total": 0, "calls": 0})
+            agg = models.setdefault(m, {"in": 0, "out": 0, "total": 0, "calls": 0, "timed_out": 0, "secs": 0.0})
             for k in agg:
                 agg[k] += b.get(k, 0)
     return {
@@ -263,7 +275,9 @@ def range_summary(days: int) -> Dict[str, Any]:
         "start": seq[0]["date"], "end": seq[-1]["date"],
         "total_in": sum(d["in"] for d in seq), "total_out": sum(d["out"] for d in seq),
         "total_tokens": sum(d["total"] for d in seq), "total_calls": sum(d["calls"] for d in seq),
-        "daily": seq, "by_model": models,
+        "daily": seq,
+        "by_model": {m: {"in": b["in"], "out": b["out"], "total": b["total"], "calls": b["calls"],
+                         "tok_s": _speed(b)} for m, b in models.items()},
         "log_first_date": data.get("log_first_date"),
         "sources": sorted({d["source"] for d in seq if d["total"] or d["calls"]}),
     }

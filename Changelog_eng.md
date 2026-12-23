@@ -16,6 +16,38 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.2] — 2026-12-23
+
+👁 **Wiki: preview and copy. Usage: Ø tok/s. Kanban: the reason when a card does not end up in "Done".**
+
+### Added
+- **Wiki / Preview:** the "Preview" button in the toolbar shows the finished page next to the
+  text while you edit or create an entry. It updates as you type; on narrow screens it sits
+  below the text.
+- **Wiki / Copy:** one click copies the whole entry including its title. Word, mail and
+  similar programs receive it formatted, text editors as Markdown. Works without HTTPS too.
+- **Usage / Ø tok/s:** new column in "Usage by model", for the day and for the range. It is an
+  approximation (≈): response tokens divided by call duration from `agent.log`, including the
+  wait for the first token. Older days that only exist as session totals have no timings and
+  show "—".
+- **Kanban / Reason on the card:** if Hermes worked on a card but did not report it as done,
+  put it on hold or aborted, the card now says so, with details in the detail view. Until now
+  such a card sat in "Ready" or "Blocked" without explanation, even if the task was completed.
+
+### Changed
+- **Usage / Table:** "Usage by model" uses the full width.
+
+### Fixed
+- **Kanban:** a card that changed at the very moment of loading showed up to a minute late.
+  Cards with a status the Portal does not know yet were missing entirely; they now get their
+  own column.
+- **Kanban / Mark as done:** newer Hermes versions refused this without a note. The Portal now
+  enters "Im Portal als erledigt markiert" (marked as done in the Portal) as the result.
+- **Wiki / Edit:** sequences such as `&lt;` were converted when the editor opened and saved in
+  that altered form. `</textarea>` in the text cut off the rest.
+
+---
+
 ## [1.5.1] — 2026-12-22
 
 📈 **Dashboard: CPU and RAM history. Chat: work steps in a single line.**

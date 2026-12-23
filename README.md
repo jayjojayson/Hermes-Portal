@@ -37,7 +37,7 @@ remotely via SSH) and exposes its data and tools through a polished
 dark-mode web UI:
 
 - **🏠 Dashboard** — Agent status, open tasks, news headlines, system stats (CPU/RAM/disk; click CPU or RAM for up to 24 hours of history)
-- **📚 Wiki** — Markdown editor with toolbar, tags, full-text search, .md import/export
+- **📚 Wiki** — Markdown editor with toolbar and live preview, copy a whole entry with one click, tags, full-text search, .md import/export
 - **📰 News** — RSS aggregator (configurable)
 - **☕ Briefing** — Daily auto-generated briefing (weather, GitHub, crypto, transit, …)
 - **✅ Tasks** — Task list with assignee (agent + user)
@@ -331,6 +331,12 @@ Shows the task board that ships with Hermes (`hermes kanban`). It is independent
 - Create cards and boards; assign, comment, block, resume, complete and archive cards
 - View the result, runs and log of every card
 - Refreshes on its own while the page is visible
+- Shows on the card why it did not end up in "Done" after a run
+
+**Task completed, but not in "Done"?** A card is only done once the model reports it to Hermes
+(tool `kanban_complete`). Some models just answer with text instead. Hermes counts that as a
+failure, runs the card again and finally moves it to "Blocked". Check the log in that case and
+choose "Mark as done".
 
 **Important:** Hermes works on assigned cards in "Ready" on its own as soon as its gateway
 is running. New cards therefore go to "Ideas" first unless you clear the checkbox. "Let

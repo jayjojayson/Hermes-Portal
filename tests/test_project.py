@@ -24,9 +24,9 @@ def test_uebersetzungen_vollstaendig():
 
 def test_neue_texte_sind_uebersetzt():
     table = json.loads((SERVER / "i18n" / "de.json").read_text(encoding="utf-8"))
-    for name in ("kanban.html", "_settings_mcp.html", "chat.html", "dashboard.html"):
+    for name in ("kanban.html", "_settings_mcp.html", "chat.html", "dashboard.html", "settings.html", "page.html", "_md_toolbar.html"):
         text = (SERVER / "templates" / name).read_text(encoding="utf-8")
-        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|chat\.(?:live|queue|resize|fold)|dashboard\.history)\.[\w.]*\w)['"]\)""", text))
+        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|usage|wiki|chat\.(?:live|queue|resize|fold)|dashboard\.history)\.[\w.]*\w)['"]\)""", text))
         assert keys <= set(table), keys - set(table)
 
 

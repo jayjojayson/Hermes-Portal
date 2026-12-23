@@ -79,6 +79,8 @@ elif args[0] == "kanban":
         tid, text = rest()
         tasks[tid].setdefault("comments", []).append({"author": opt("--author"), "body": text})
         store()
+    elif verb == "complete" and state.get("needs_result") and not opt("--result"):
+        fail("cannot complete: has no result or summary evidence", 1)
     elif verb in ("complete", "block", "archive"):
         tasks[rest()[0]]["status"] = {"complete": "done", "block": "blocked", "archive": "archived"}[verb]
         store()

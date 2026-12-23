@@ -16,6 +16,40 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.2] — 2026-12-23
+
+👁 **Wiki: Vorschau und Kopieren. Verbrauch: Ø tok/s. Kanban: Grund, wenn eine Karte nicht unter „Erledigt“ landet.**
+
+### Added
+- **Wiki / Vorschau:** Der Knopf „Vorschau“ in der Toolbar zeigt beim Bearbeiten und beim
+  Anlegen neben dem Text, wie die fertige Seite aussieht. Sie aktualisiert sich beim
+  Tippen; auf schmalen Bildschirmen steht sie darunter.
+- **Wiki / Kopieren:** Ein Klick kopiert den ganzen Beitrag samt Titel. Word, Mail und
+  ähnliche Programme bekommen ihn formatiert, Texteditoren als Markdown. Geht auch ohne
+  HTTPS.
+- **Verbrauch / Ø tok/s:** Neue Spalte in „Verbrauch nach Modell“, für den Tag und für den
+  Zeitraum. Es ist ein Näherungswert (≈): Antwort-Tokens geteilt durch die Dauer der
+  Aufrufe laut `agent.log`, samt Wartezeit bis zum ersten Token. Für ältere Tage, die nur
+  noch als Session-Summen vorliegen, gibt es keine Zeiten; dort steht „—“.
+- **Kanban / Grund auf der Karte:** Hat Hermes an einer Karte gearbeitet, sie aber nicht als
+  erledigt gemeldet, angehalten oder abgebrochen, steht das jetzt auf der Karte, mit
+  Einzelheiten in der Detailansicht. Bisher lag so eine Karte ohne Erklärung unter „Bereit“
+  oder „Blockiert“, auch wenn die Aufgabe erfüllt war.
+
+### Changed
+- **Verbrauch / Tabelle:** „Verbrauch nach Modell“ nutzt die volle Breite.
+
+### Fixed
+- **Kanban:** Änderte sich eine Karte genau während des Ladens, erschien das bis zu eine
+  Minute verspätet. Karten mit einem Status, den das Portal noch nicht kennt, fehlten ganz;
+  sie bekommen jetzt eine eigene Spalte.
+- **Kanban / Als erledigt markieren:** Neuere Hermes-Versionen lehnten das ohne Notiz ab. Das
+  Portal trägt jetzt „Im Portal als erledigt markiert“ als Ergebnis ein.
+- **Wiki / Bearbeiten:** Zeichenfolgen wie `&lt;` wurden beim Öffnen des Editors umgewandelt
+  und so verändert gespeichert. `</textarea>` im Text schnitt den Rest ab.
+
+---
+
 ## [1.5.1] — 2026-12-22
 
 📈 **Dashboard: Verlauf für CPU und RAM. Chat: Arbeitsschritte in einer Zeile.**

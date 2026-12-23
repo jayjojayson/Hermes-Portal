@@ -657,6 +657,17 @@ def get_all_tags(pages):
     return sorted(all_tags)
 
 
+_MD_LOCK = threading.Lock()
+
+
+def render_wiki_markdown(text):
+    """Markdown → HTML, gleich für Seite und Vorschau. Der Konverter ist nicht thread-sicher."""
+    with _MD_LOCK:
+        md_ext.reset()
+        html_content = md_ext.convert(text)
+    return render_wikilinks(html_content)
+
+
 def render_wikilinks(html_content):
     """Ersetzt [[wikilink]] mit echten Links (via hermes_client)."""
     client = get_client()
@@ -719,17 +730,24 @@ def show_page(page_id):
         return redirect(url_for("index"))
 
     meta, raw_content = parse_frontmatter(text)
-    md_ext.reset()
-    html_content = md_ext.convert(raw_content)
-    html_content = render_wikilinks(html_content)
+    html_content = render_wiki_markdown(raw_content)
 
     return render_template("page.html",
         title=meta.get("title", page_id.replace("-", " ").title()),
         section=section, page_id=page_id, html_content=html_content,
+        raw_content=raw_content.strip(),
         tags=_page_tags(meta),
         created=meta.get("created", ""),
         updated=meta.get("updated", ""),
         filename=md_file.name)
+
+
+@app.route("/api/wiki/preview", methods=["POST"])
+def api_wiki_preview():
+    """Rendert den Editor-Inhalt wie die fertige Seite, ohne etwas zu speichern."""
+    data = request.get_json(silent=True) or {}
+    # .strip() wie beim Speichern, sonst weicht die Vorschau ab
+    return jsonify({"html": render_wiki_markdown(str(data.get("content") or "").strip())})
 
 
 @app.route("/delete/<section>/<page_id>", methods=["GET", "POST"])
