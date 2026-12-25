@@ -7,6 +7,7 @@ Pfade, Agent-Name, User-Name, RSS-Feeds und die Verbindung zum Hermes-Agent
 :mod:`config`. Alle Hermes-spezifischen Aktionen laufen durch :mod:`hermes_client`.
 """
 
+import io
 import os
 import re
 import mimetypes
@@ -1115,7 +1116,6 @@ def api_wiki_import():
 @app.route("/api/wiki/export", methods=["GET"])
 def api_wiki_export():
     """Exportiert das gesamte Wiki (entities + concepts) als ZIP-Download."""
-    import io
     import zipfile
     client = get_client()
 
@@ -3514,7 +3514,18 @@ def kanban_page():
 @app.route("/api/kanban")
 def api_kanban():
     a = request.args
-    return _kanban_call(_kanban.overview, a.get("board", ""), a.get("sig", ""), a.get("db", ""))
+    return _kanban_call(_kanban.overview, a.get("board", ""), a.get("sig", ""), a.get("db", ""), a.get("archived") == "1")
+
+
+@app.route("/api/kanban/clear", methods=["POST"])
+def api_kanban_clear():
+    """Aufräumen. Body: ``{status: "done"|"archived", older_days?, board?}``."""
+    d = request.get_json(silent=True) or {}
+    try:
+        days = int(d.get("older_days") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Ungültige Angabe: older_days"}), 400
+    return _kanban_call(_kanban.clear, str(d.get("status") or ""), days, str(d.get("board") or ""))
 
 
 @app.route("/api/kanban/assignees")
@@ -3593,6 +3604,28 @@ def api_chat_sessions():
     return jsonify(data)
 
 
+@app.route("/api/chat/search")
+def api_chat_search():
+    """Volltextsuche in allen Nachrichten. ``?q=…``"""
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 2:
+        return jsonify({"hits": []})
+    data = _hchat.search_messages(q)
+    return jsonify(data), (502 if data.get("error") else 200)
+
+
+@app.route("/api/chat/sessions/<session_id>/pin", methods=["POST"])
+def api_chat_session_pin(session_id):
+    """Heftet eine Session oben an. Body: ``{pinned: true|false}``."""
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    pinned = bool((request.get_json(silent=True) or {}).get("pinned"))
+    res = _hchat.pin_session(session_id, pinned)
+    if not res.get("ok"):
+        return jsonify({"error": res.get("error")}), 502
+    return jsonify({"ok": True, "pinned": pinned})
+
+
 @app.route("/api/chat/sessions/<session_id>/messages")
 def api_chat_session_messages(session_id):
     if not _hchat.valid_session_id(session_id):
@@ -3605,6 +3638,32 @@ def api_chat_session_messages(session_id):
     data["running_job"] = job.to_dict() if job else None
     data["settings"] = _hchat.session_settings(session_id)
     return jsonify(data)
+
+
+@app.route("/api/chat/sessions/<session_id>/export")
+def api_chat_session_export(session_id):
+    """Unterhaltung als Markdown-Datei: Fragen und Antworten, ohne Tool-Ausgaben."""
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    data = _hchat.get_messages(session_id, limit=100000)
+    if data.get("error"):
+        return jsonify({"error": data["error"]}), 502
+    title = str((data.get("session") or {}).get("title") or "").strip() or f"Hermes {session_id}"
+    out, last = [f"# {title}"], ""
+    for m in data["messages"]:
+        text = m["content"] if m["role"] in ("user", "assistant") else ""
+        for role, part in ((m["role"], text), ("user", m.get("steer"))):
+            part = str(part or "").strip()
+            if not part:
+                continue
+            if role != last:
+                at = datetime.fromtimestamp(m["timestamp"]).strftime(" · %d.%m.%Y %H:%M") if m.get("timestamp") else ""
+                out.append("## " + (cfg.agent_name if role == "assistant" else cfg.user_name) + at)
+                last = role
+            out.append(part)
+    name = re.sub(r"[^\w\- ]+", "", title).strip()[:60] or session_id
+    return send_file(io.BytesIO(("\n\n".join(out) + "\n").encode("utf-8")), mimetype="text/markdown",
+                     as_attachment=True, download_name=f"{name}.md")
 
 
 @app.route("/api/chat/sessions/<session_id>/rename", methods=["POST"])
@@ -3629,7 +3688,8 @@ def api_chat_session_delete(session_id):
     res = _hchat.delete_session(session_id)
     if not res.get("ok"):
         return jsonify({"error": res.get("error")}), 400
-    _hchat.update_session_settings(session_id, {"model": None, "provider": None, "reasoning": None})
+    _hchat.update_session_settings(session_id, {"model": None, "provider": None, "reasoning": None,
+                                                "pinned": None, "context": None})
     return jsonify({"status": "ok"})
 
 
@@ -3830,6 +3890,13 @@ def api_chat_job_answer(job_id):
     """Antwort auf eine Rückfrage. Body: ``{ask, choice}`` oder ``{ask, answers: {qid: text}}``."""
     data = request.get_json(silent=True) or {}
     err = _hchat.answer_job(job_id, str(data.get("ask") or ""), data)
+    return (jsonify({"error": err}), 409) if err else jsonify({"ok": True})
+
+
+@app.route("/api/chat/jobs/<job_id>/steer", methods=["POST"])
+def api_chat_job_steer(job_id):
+    """Hinweis in die laufende Antwort geben. Body: ``{text}``."""
+    err = _hchat.steer_job(job_id, str((request.get_json(silent=True) or {}).get("text") or ""))
     return (jsonify({"error": err}), 409) if err else jsonify({"ok": True})
 
 

@@ -26,8 +26,17 @@ def test_neue_texte_sind_uebersetzt():
     table = json.loads((SERVER / "i18n" / "de.json").read_text(encoding="utf-8"))
     for name in ("kanban.html", "_settings_mcp.html", "chat.html", "dashboard.html", "settings.html", "page.html", "_md_toolbar.html"):
         text = (SERVER / "templates" / name).read_text(encoding="utf-8")
-        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|usage|wiki|chat\.(?:live|queue|resize|fold)|dashboard\.history)\.[\w.]*\w)['"]\)""", text))
+        keys = set(re.findall(r"""\b_?[tT]\(['"]((?:kanban|mcp|usage|wiki|chat\.(?:live|queue|resize|fold|steer|search|find|msg|menu|pin|context|item|group|session)|dashboard\.history)\.[\w.]*\w)['"]\)""", text))
         assert keys <= set(table), keys - set(table)
+
+
+def test_keine_verwaisten_texte():
+    """Jeder Text wird irgendwo gebraucht. Zusammengesetzte Schlüssel stehen in ``dynamic``."""
+    dynamic = ("_meta", "chat.live.", "kanban.", "hermes.status.", "mcp.token.", "settings.app.live_")
+    files = [p for p in SERVER.rglob("*") if p.suffix in (".html", ".js", ".py") and "vendor" not in p.parts]
+    code = "".join(p.read_text(encoding="utf-8") for p in files)
+    keys = json.loads((SERVER / "i18n" / "de.json").read_text(encoding="utf-8"))
+    assert [k for k in keys if not k.startswith(dynamic) and k not in code] == []
 
 
 def test_versionen_stimmen_ueberein():

@@ -199,10 +199,13 @@ class Connection:
         if isinstance(frame, dict):
             self._in.put(frame)
 
-    def call(self, method: str, params: Dict[str, Any]) -> int:
+    def call(self, method: str, params: Dict[str, Any], before: Optional[Callable[[int], None]] = None) -> int:
+        """Schickt eine Anfrage. ``before(id)`` läuft vor dem Senden, falls ein anderer Thread die Antwort liest."""
         with self._id_lock:
             self._id += 1
             rid = self._id
+        if before:
+            before(rid)
         self.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
         return rid
 
@@ -560,6 +563,7 @@ class Turn:
         self._answer: Optional[Dict[str, Any]] = None     # fertige Antwort laut Datenbank
         self._answer_seen = 0
         self._checking = False
+        self._replies: Dict[int, Dict[str, Any]] = {}     # Antworten, auf die ein anderer Thread wartet
 
     # -- Aufbau ---------------------------------------------------------
     def _result(self, rid: int, timeout: float) -> Dict[str, Any]:
@@ -762,6 +766,17 @@ class Turn:
             if frame.get("id") in self._status_ids:
                 self._status_reply(frame)
                 return False
+            waiting = self._replies.get(frame.get("id"))
+            if waiting is not None:
+                waiting["frame"] = frame
+                res = frame.get("result")
+                if isinstance(res, dict) and res.get("status") == "queued":
+                    # Hier, in der Reihenfolge der Ereignisse: Das nächste Tool oder die fertige
+                    # Antwort folgt oft sofort und muss den Hinweis schon kennen.
+                    self.job.steers.append({"text": waiting["text"], "read": False, "at": time.time()})
+                    self.log.add("steer", text=waiting["text"])
+                waiting["done"].set()
+                return False
             if frame.get("error") and frame.get("id") in self._sent:
                 self.log.add("note", text="⚠️ " + _err_text(frame["error"]))
             return False
@@ -797,6 +812,8 @@ class Turn:
                 result = data.get("result_text") or data.get("summary") or ""
             if not isinstance(result, str):
                 result = json.dumps(result, ensure_ascii=False)
+            for s in job.steers:
+                s["read"] = True        # nach jedem Tool gibt Hermes offene Hinweise weiter
             log.update(seg, done=True, result=result[:RESULT_LIMIT], seconds=data.get("duration_s"))
         elif kind == "approval.request":
             self._ask_approval(data, lambda choice: self._respond("approval.respond", data, {"choice": choice}))
@@ -824,6 +841,15 @@ class Turn:
 
     def _complete(self, text: str, status: str, data: Dict[str, Any]) -> None:
         job, log = self.job, self.log
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        try:
+            used, limit = int(usage.get("context_used") or 0), int(usage.get("context_max") or 0)
+        except (TypeError, ValueError):
+            used = limit = 0
+        if used > 0 and limit > 0:
+            job.context = {"used": used, "max": limit}
+        if job.steers:
+            job.check_steers()          # vor dem Status, der Browser fragt danach nicht mehr nach
         self._drop_asks()
         if status == "interrupted" or job._stop_requested:
             job.status, job.reply = "stopped", text
@@ -838,6 +864,35 @@ class Turn:
             return
         job.status = "done"
         job.reply = text or (streamed[-1]["text"] if streamed else "")
+
+    # -- Hinweis in die laufende Antwort (v1.5.4) ------------------------
+    def steer(self, text: str) -> Optional[str]:
+        """Hermes liest den Hinweis nach dem nächsten Tool, ohne die Arbeit abzubrechen.
+        Liefert einen Fehlertext oder ``None``."""
+        text = text.strip()[:20000]
+        if not text:
+            return "Bitte einen Text eingeben."
+        if not self.accepted or self.job._stop_requested:
+            return "Hermes nimmt gerade keinen Hinweis an."
+        params: Dict[str, Any] = {"session_id": self.sid, "text": text}
+        if self.conn.kind == "ws" and self.generation is not None:
+            params["execution_generation"] = self.generation
+        slot: Dict[str, Any] = {"done": threading.Event(), "text": text}
+        try:
+            rid = self.conn.call("session.steer", params, before=lambda n: self._replies.__setitem__(n, slot))
+        except LiveClosed:
+            return "Die Verbindung zu Hermes ist abgebrochen."
+        try:
+            if not slot["done"].wait(15):
+                return "Hermes hat den Hinweis nicht bestätigt."
+        finally:
+            self._replies.pop(rid, None)
+        frame = slot["frame"]
+        result = frame.get("result") if isinstance(frame.get("result"), dict) else {}
+        if frame.get("error") or result.get("status") != "queued":
+            return "Hermes hat den Hinweis nicht angenommen" + (
+                ": " + _err_text(frame["error"]) if frame.get("error") else ".")
+        return None
 
     # -- Rückfragen -----------------------------------------------------
     def _respond(self, method: str, data: Dict[str, Any], extra: Dict[str, Any]) -> None:

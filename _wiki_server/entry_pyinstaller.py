@@ -250,6 +250,11 @@ def main() -> int:
         except Exception:
             version = ""
         title = "Hermes Portal" + (f" v{version}" if version else "")
+        # Ohne diese Einstellung verwirft pywebview jeden Download (Explorer, Wiki-ZIP, Chat-Export)
+        try:
+            webview.settings["ALLOW_DOWNLOADS"] = True
+        except (AttributeError, KeyError) as ex:       # sehr alte pywebview-Version
+            _trace(f"downloads not available: {ex}")
         _trace("creating pywebview window …")
         webview.create_window(
             title,

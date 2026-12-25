@@ -3,6 +3,18 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.4
+
+- **🗑️ Kanban aufräumen:** Karten löschen, erledigte mit einem Klick oder
+  alle auf einmal (auch nur ältere). Archiv einblendbar.
+- **↪ Hinweis mitgeben:** Eine Nachricht in die laufende Antwort geben, ohne
+  Hermes zu unterbrechen.
+- **🔍 Suche in allen Nachrichten,** Sessions anheften, Unterhaltung als
+  Markdown speichern, Bildschirmfotos einfügen.
+- **📱 Handy:** Der Chat nutzt die ganze Breite, und neben „Stopp“ gibt es
+  einen eigenen Senden-Knopf.
+- **🧠 Kontext-Anzeige** neben dem Modell.
+
 ## 1.5.3
 
 - **🩹 Chat bleibt nicht mehr auf „arbeitet“ stehen,** wenn Hermes längst

@@ -45,7 +45,16 @@ class Script:
                     "session_id": self.sid, "questions": [{"qid": "q1", "question": "Farbe?", "choices": ["rot"]}]}}]
             if "lang" in text:
                 return out
-            return out + [self.event("message.complete", text="Hallo Welt", status="complete")]
+            return out + [self.event("message.complete", text="Hallo Welt", status="complete",
+                                     usage={"context_used": 53000, "context_max": 128000})]
+        if method == "session.steer":
+            if "nein" in params["text"]:
+                return [ok(status="rejected")]
+            out = [ok(status="queued")]
+            if "tool" in params["text"]:
+                out += [self.event("tool.start", tool_id="t2", name="terminal", context="ls"),
+                        self.event("tool.complete", tool_id="t2", name="terminal", result="x", duration_s=0.1)]
+            return out + [self.event("message.complete", text="Mit Hinweis", status="complete")]
         if method in ("approval.respond", "clarify.respond"):
             answer = params.get("choice") or params.get("answer")
             return [ok(), self.event("tool.complete", tool_id="t1", name="terminal", result={"antwort": answer}, duration_s=0.5),

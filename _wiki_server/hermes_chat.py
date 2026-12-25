@@ -226,6 +226,11 @@ def act_messages(con, sid, limit):
         if isinstance(content, bytes):
             content = content.decode("utf-8", "replace")
         content = content or ""
+        steer = ""
+        if role in ("tool", "user"):
+            content, steer = split_steer(content, role)
+            if role == "user" and steer:
+                role = "steer"      # keine neue Frage, gehört zur laufenden Antwort
         if role == "tool" and len(content) > 4000:
             content = content[:4000] + "\n…(gekürzt)"
         calls = []
@@ -254,12 +259,99 @@ def act_messages(con, sid, limit):
             "content": content, "tool_name": r.get("tool_name"), "tool_call_id": r.get("tool_call_id"),
             "tool_calls": calls, "timestamp": r.get("timestamp"),
             "reasoning": reasoning[:6000] if isinstance(reasoning, str) else "",
+            "steer": steer,
         })
     meta = session_rows(con, where="WHERE s.id = ?", params=(sid,), limit=1)
     for r in meta:
         r.pop("_mc", None)
     return {"session": meta[0] if meta else None, "messages": out,
             "truncated": truncated, "lineage": chain}
+
+
+def split_steer(content, role):
+    """Trennt einen Hinweis ab, den der Nutzer in die laufende Antwort gegeben hat.
+
+    Hermes hängt ihn an ein Tool-Ergebnis (bis 0.19) oder legt ihn als eigene
+    Nutzernachricht mit derselben Markierung ab (neuere Versionen).
+    """
+    start = content.rfind("[OUT-OF-BAND USER MESSAGE")
+    end = content.rfind("[/OUT-OF-BAND USER MESSAGE]")
+    if start >= 0 and end > start and (role == "tool" or not content[:start].strip()):
+        body = content[start:end]
+        return content[:start].rstrip(), body[body.find("]") + 1:].strip()
+    if role == "tool":
+        pos = content.rfind("\n\nUser guidance: ")       # Hermes 0.16
+        if pos >= 0:
+            return content[:pos], content[pos + 17:].strip()
+    return content, ""
+
+
+def act_search(con, query, limit):
+    """Sucht in allen Nachrichten; je Session der neueste Treffer mit Textausschnitt."""
+    words = [w for w in query.split() if w][:8]
+    if not words:
+        return {"hits": []}
+    rows, need = None, "m.role IN ('user', 'assistant') AND m.content IS NOT NULL"
+    order = " ORDER BY m.id DESC LIMIT 600"
+    try:
+        # Volltextindex von Hermes: schnell, und Groß-/Kleinschreibung samt Umlauten egal
+        match = " ".join('"%s"*' % w.replace('"', '""') for w in words)
+        rows = con.execute("SELECT m.id, m.session_id, m.role, m.content, m.timestamp FROM messages m WHERE m.id IN "
+                           "(SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?) AND " + need + order,
+                           ("{content} : (" + match + ")",)).fetchall()
+    except sqlite3.Error:
+        rows = None
+    if not rows:
+        # Kein Index oder Treffer nur mitten im Wort. LIKE kennt bei Umlauten keine Kleinschreibung.
+        con.create_function("hp_low", 1, lambda v: v.lower() if isinstance(v, str) else v)
+        tests, args = [], []
+        for w in words:
+            tests.append(("m.content" if w.isascii() else "hp_low(m.content)") + " LIKE ? ESCAPE '\\'")
+            args.append("%" + w.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        rows = con.execute("SELECT m.id, m.session_id, m.role, m.content, m.timestamp FROM messages m WHERE "
+                           + need + " AND " + " AND ".join(tests) + order, args).fetchall()
+    hits, count = {}, {}
+    for r in rows:
+        sid = r["session_id"]
+        count[sid] = count.get(sid, 0) + 1
+        if sid in hits or len(hits) >= limit * 3:
+            continue
+        text = r["content"]
+        if isinstance(text, bytes):
+            text = text.decode("utf-8", "replace")
+        text = " ".join(text.split())
+        pos = max(0, min([p for p in (text.lower().find(w.lower()) for w in words) if p >= 0] or [0]) - 50)
+        hits[sid] = {"message_id": r["id"], "role": r["role"], "timestamp": r["timestamp"],
+                     "snippet": ("…" if pos else "") + text[pos:pos + 180] + ("…" if len(text) > pos + 180 else "")}
+    if not hits:
+        return {"hits": []}
+    marks = ",".join("?" * len(hits))
+    out = []
+    for s in session_rows(con, where="WHERE s.id IN (%s)" % marks, params=tuple(hits), limit=len(hits)):
+        sid = s["id"]
+        if compressed(s.get("end_reason")):      # Verlauf lebt in der Folge-Session weiter
+            s = follow_up(con, s) or s
+        if any(o["id"] == s["id"] for o in out):
+            continue
+        s.pop("_mc", None)
+        out.append(dict(s, hit=dict(hits[sid], count=count[sid])))
+    out.sort(key=lambda s: s["hit"]["timestamp"] or 0, reverse=True)
+    return {"hits": out[:limit]}
+
+
+def follow_up(con, row):
+    """Jüngste Session, in der ein komprimierter Verlauf weitergeht."""
+    if "parent_session_id" not in cols(con, "sessions"):
+        return None
+    for _ in range(50):
+        kids = session_rows(con, where="WHERE s.parent_session_id = ?", params=(row["id"],), limit=20)
+        kids = [k for k in kids if not is_delegate(k)]
+        if not kids:
+            return row
+        row = kids[0]
+        if not compressed(row.get("end_reason")):
+            return row
+    return row
 
 
 def act_find(con, prompt_head, max_age):
@@ -282,6 +374,8 @@ def main():
         res = act_list(con, int(sys.argv[3]), sys.argv[4] == "1")
     elif action == "messages":
         res = act_messages(con, sys.argv[3], int(sys.argv[4]))
+    elif action == "search":
+        res = act_search(con, sys.argv[3], int(sys.argv[4]))
     elif action == "find":
         res = act_find(con, sys.argv[3], int(sys.argv[4]))
     else:
@@ -352,7 +446,32 @@ def _run_reader(*args: str, timeout: int = 30) -> Dict[str, Any]:
 
 
 def list_sessions(limit: int = 100, show_all: bool = False) -> Dict[str, Any]:
-    return _run_reader("list", _db_path(), str(int(limit)), "1" if show_all else "0")
+    data = _run_reader("list", _db_path(), str(int(limit)), "1" if show_all else "0")
+    pins = _portal_pins()
+    for s in data.get("sessions") or []:
+        s["pinned"] = bool(s.get("pinned")) or s.get("id") in pins
+    return data
+
+
+def search_messages(query: str, limit: int = 40) -> Dict[str, Any]:
+    """Volltextsuche über alle Sessions."""
+    return _run_reader("search", _db_path(), query[:200], str(int(limit)))
+
+
+def _portal_pins() -> set:
+    with _SETTINGS_LOCK:
+        return {sid for sid, v in _load_settings().items() if isinstance(v, dict) and v.get("pinned")}
+
+
+def pin_session(session_id: str, pinned: bool) -> Dict[str, Any]:
+    """Heftet eine Session an. Neuere Hermes-Versionen merken sich das selbst (dann auch in
+    der Desktop-App sichtbar), für ältere merkt es sich das Portal."""
+    res = get_client().hermes(["sessions", "pin" if pinned else "unpin", session_id], timeout=30)
+    known = "invalid choice" not in (res.stderr or "").lower()
+    if not res.ok and known:
+        return {"ok": False, "error": (res.stderr or res.stdout or "Anheften fehlgeschlagen").strip()[-400:]}
+    update_session_settings(session_id, {"pinned": True if pinned and not known else None})
+    return {"ok": True}
 
 
 def get_messages(session_id: str, limit: int = 400) -> Dict[str, Any]:
@@ -367,7 +486,7 @@ def find_session_for_prompt(prompt: str, started: float) -> Optional[str]:
 
 
 def valid_session_id(session_id: str) -> bool:
-    return bool(session_id) and bool(re.fullmatch(r"[A-Za-z0-9_.:\-]{3,128}", session_id))
+    return bool(session_id) and bool(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:\-]{2,127}", session_id))
 
 
 def rename_session(session_id: str, title: str) -> Dict[str, Any]:
@@ -1001,9 +1120,10 @@ def update_session_settings(session_id: str, patch: Dict[str, Any]) -> Dict[str,
             data[session_id] = cur
         else:
             data.pop(session_id, None)
-        # Alte Einträge begrenzen
-        if len(data) > 500:
-            for sid in sorted(data, key=lambda k: data[k].get("updated", 0))[:len(data) - 500]:
+        # Alte Einträge begrenzen, Angeheftetes bleibt
+        if len(data) > 2000:
+            loose = [k for k in data if not data[k].get("pinned")]
+            for sid in sorted(loose, key=lambda k: data[k].get("updated", 0))[:len(data) - 2000]:
                 data.pop(sid, None)
         tmp = _SETTINGS_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -1051,6 +1171,8 @@ class ChatJob:
         self._stop_at = 0.0
         self._last_find = 0.0
         self._last_message: Optional[int] = 0 if self.is_new else None
+        self.context: Optional[Dict[str, int]] = None   # {used, max} nach dieser Antwort (v1.5.4)
+        self.steers: List[Dict[str, Any]] = []          # Hinweise in die laufende Antwort: {text, read, at}
 
     def remember_last_message(self) -> None:
         """Merkt sich im Hintergrund, wo der Verlauf vor dieser Nachricht endete."""
@@ -1082,7 +1204,27 @@ class ChatJob:
             "model": self.settings.get("model", ""),
             "notices": list(self.notices), "transport": self.transport,
             "waiting": bool(self._turn and self._turn.waiting()),
+            "context": self.context, "steers": [dict(s) for s in self.steers],
         }
+
+    def check_steers(self) -> None:
+        """Welche Hinweise hat das Modell nicht mehr gesehen?
+
+        Bis Hermes 0.19 liest das Modell einen Hinweis erst nach dem nächsten Tool. Läuft
+        keines mehr, geht er verloren; der Browser sendet ihn dann als normale Nachricht.
+        Neuere Versionen (ws) reihen ihn selbst ein. ``read`` setzt schon das nächste
+        ``tool.complete``; hier zählt zusätzlich, was in der Datenbank steht (0.19 speichert
+        den Hinweis dort nicht mit).
+        """
+        if self.transport == "ws":
+            for s in self.steers:
+                s["read"] = True
+        if all(s["read"] for s in self.steers) or not self.session_id:
+            return
+        msgs = get_messages(self.session_id, limit=400).get("messages") or []
+        seen = "\n".join(m.get("steer") or "" for m in msgs if int(m["id"]) > (self._last_message or 0))
+        for s in self.steers:
+            s["read"] = s["read"] or s["text"] in seen
 
     def to_dict_live(self, since: int = 0) -> Dict[str, Any]:
         """Wie :meth:`to_dict`, dazu die seit ``since`` geänderten Abschnitte."""
@@ -1283,6 +1425,15 @@ def answer_job(job_id: str, ask_id: str, answer: Dict[str, Any]) -> Optional[str
     return turn.answer(ask_id, answer)
 
 
+def steer_job(job_id: str, text: str) -> Optional[str]:
+    """Gibt der laufenden Antwort einen Hinweis mit. Liefert einen Fehlertext oder ``None``."""
+    job = get_job(job_id)
+    turn = getattr(job, "_turn", None)
+    if job is None or job.status != "running" or turn is None:
+        return "Diese Antwort läuft nicht mehr."
+    return turn.steer(text)
+
+
 def _build_argv(job: ChatJob, skip: frozenset = frozenset()) -> List[str]:
     cfg = get_config()
     argv = [cfg.hermes_bin]
@@ -1415,6 +1566,11 @@ def _run_job(job: ChatJob) -> None:
                     update_session_settings(job.session_id, job.settings)
                 if job.title:
                     rename_session(job.session_id, job.title)
+            except Exception:
+                pass
+        if job.context and job.session_id:
+            try:
+                update_session_settings(job.session_id, {"context": job.context})
             except Exception:
                 pass
         job.finished = time.time()

@@ -16,6 +16,55 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.4] — 2026-12-25
+
+🧹 **Kanban: delete cards and clean up "Done". Chat: notes into the running reply, search across all messages, context gauge and full width on phones.**
+
+### Added
+- **Kanban / delete:** cards can be deleted for good, in the detail view and directly with ✕
+  on finished cards. Files created by Hermes are kept.
+- **Kanban / clean up:** 🧹 above "Done" deletes all finished cards or only those older than
+  7 or 30 days. The column shows the 10 newest, the rest expands.
+- **Kanban / archive:** "Show archive" displays archived cards.
+- **Chat / steer:** a waiting message can go into the running reply as a note without
+  stopping it. Hermes reads it after the next tool. If there is none, the message is sent
+  normally afterwards. Needs live answers.
+- **Chat / search:** search now also finds text inside conversations and jumps to it.
+  Ctrl/⌘ F searches the open conversation, Ctrl/⌘ K all sessions.
+- **Chat / context:** a ring next to the model shows how full the context is.
+- **Chat / pin:** important sessions stay at the top of the list.
+- **Chat / messages:** copy, edit and resend, ask for the last reply again.
+- **Chat / paste:** screenshots and files from the clipboard become attachments.
+- **Chat / export:** save a conversation as Markdown, in the ⋯ menu.
+- **Chat / overview:** "New reply" on unread sessions, ✅ in the tab title when Hermes
+  finishes in the background, "Load older messages" for long conversations.
+
+### Changed
+- **Chat / phone:** the chat uses the full width. Sessions and files open with ☰ and 📂 and
+  close when you tap beside them.
+- **Chat / rendering:** coloured code blocks, readable code in the light theme, images from
+  the working folder shown in the reply, titles without Markdown characters.
+- **Kanban:** description, result and comments are shown formatted.
+- **macOS / installation:** a DMG again instead of a PKG: open it and drag the app to
+  "Applications". Settings from a PKG installation are kept.
+
+### Fixed
+- **Chat / sending while Hermes is working:** there was only the red button, and it stopped the
+  reply. A send button now appears next to it as soon as something is typed.
+- **Chat / lists:** in some replies the numbering restarted at 1 for every item. Nested lists,
+  indented code blocks, tables without outer pipes and links with parentheses render correctly.
+- **Desktop app:** downloads were blocked (explorer, file tree, wiki export).
+- **Kanban:** an action during the automatic refresh was not shown.
+- **Languages:** about 45 chat texts were German only.
+- **Briefing, News, Explorer:** some buttons had no styling; on phones, headings stuck to the
+  menu.
+
+### Removed
+- Dead code: 135 unused texts per language, the unreachable "New memory" dialog, 59 unused
+  CSS rules.
+
+---
+
 ## [1.5.3] — 2026-12-23
 
 🩹 **Chat: "is working" no longer stays on after Hermes has finished, and "Stop" always ends it.**

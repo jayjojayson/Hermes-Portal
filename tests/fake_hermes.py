@@ -45,6 +45,9 @@ elif args[:2] == ["gateway", "attach"]:
 elif "chat" in args:
     print("Antwort per CLI")
     sys.stderr.write("session_id: 20260101_000000_abcdef\n")
+elif args[0] == "sessions" and args[1] in ("pin", "unpin"):
+    if not state.get("pins"):
+        fail("hermes sessions: error: argument sessions_action: invalid choice: 'pin'")
 elif args[0] == "mcp":
     print("  Testing 'x'...\n    Authorization: Bearer eyGEHEIM123\n  " + state.get("mcp_line", "✓ Connected"))
 elif args[0] == "kanban":
@@ -60,9 +63,9 @@ elif args[0] == "kanban":
             print(json.dumps([{"slug": b, "name": b, "is_current": b == "default", "db_path": state_file + ".db"}
                               for b in state.get("boards", ["default"])]))
     elif verb == "list":
-        print(json.dumps(list(tasks.values())))
+        print(json.dumps([t for t in tasks.values() if "--archived" in args or t["status"] != "archived"]))
     elif verb == "create":
-        t = {"id": "t_%d" % (len(tasks) + 1), "title": rest()[0], "body": opt("--body"), "assignee": opt("--assignee"),
+        t = {"id": "t_%d" % (len(tasks) + 1), "created_at": 1, "title": rest()[0], "body": opt("--body"), "assignee": opt("--assignee"),
              "status": "triage" if "--triage" in args else "ready"}
         tasks[t["id"]] = t
         store()
@@ -78,6 +81,16 @@ elif args[0] == "kanban":
     elif verb == "comment":
         tid, text = rest()
         tasks[tid].setdefault("comments", []).append({"author": opt("--author"), "body": text})
+        store()
+    elif verb == "archive" and "--" not in args:          # mehrere Karten, mit --rm endgültig
+        for tid in args[args.index("archive") + 1:]:
+            if tid == "--rm":
+                continue
+            if "--rm" not in args:
+                tasks[tid]["status"] = "archived"
+            elif tid not in state.get("sticky", []):
+                assert tasks[tid]["status"] == "archived", "Hermes löscht nur archivierte Karten"
+                del tasks[tid]
         store()
     elif verb == "complete" and state.get("needs_result") and not opt("--result"):
         fail("cannot complete: has no result or summary evidence", 1)

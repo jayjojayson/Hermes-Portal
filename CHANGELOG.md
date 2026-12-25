@@ -16,6 +16,57 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.4] — 2026-12-25
+
+🧹 **Kanban: Karten löschen und „Erledigt“ aufräumen. Chat: Hinweise in die laufende Antwort, Suche in allen Nachrichten, Kontext-Anzeige und volle Breite auf dem Handy.**
+
+### Added
+- **Kanban / Löschen:** Karten lassen sich endgültig löschen, in der Detailansicht und bei
+  erledigten Karten direkt mit ✕. Dateien, die Hermes angelegt hat, bleiben erhalten.
+- **Kanban / Aufräumen:** 🧹 über „Erledigt“ löscht alle erledigten Karten oder nur die, die
+  älter als 7 oder 30 Tage sind. Die Spalte zeigt die 10 neuesten, der Rest klappt auf.
+- **Kanban / Archiv:** „Archiv anzeigen“ blendet archivierte Karten ein.
+- **Chat / Jetzt mitgeben:** Eine wartende Nachricht kann als Hinweis in die laufende
+  Antwort gehen, ohne sie abzubrechen. Hermes liest sie nach dem nächsten Tool. Kommt
+  keines mehr, wird sie danach normal gesendet. Braucht Live-Antworten.
+- **Chat / Suche:** Die Suche findet jetzt auch Text mitten in Gesprächen und springt zur
+  Stelle. Strg/⌘ F sucht in der offenen Unterhaltung, Strg/⌘ K in allen Sessions.
+- **Chat / Kontext:** Ein Ring neben dem Modell zeigt, wie voll der Kontext ist.
+- **Chat / Anheften:** Wichtige Sessions bleiben oben in der Liste.
+- **Chat / Nachrichten:** Kopieren, bearbeiten und noch einmal senden, letzte Antwort neu
+  anfordern.
+- **Chat / Einfügen:** Bildschirmfotos und Dateien aus der Zwischenablage werden Anhänge.
+- **Chat / Export:** Unterhaltung als Markdown speichern, im Menü ⋯.
+- **Chat / Übersicht:** „Neue Antwort“ an ungelesenen Sessions, ✅ im Tab-Titel, wenn
+  Hermes im Hintergrund fertig wird, „Ältere Nachrichten laden“ bei langen Verläufen.
+
+### Changed
+- **Chat / Handy:** Der Chat nutzt die ganze Breite. Sessions und Dateien öffnen sich über
+  ☰ und 📂 und schließen sich, wenn du daneben tippst.
+- **Chat / Darstellung:** Farben in Codeblöcken, lesbarer Code im hellen Design, Bilder aus
+  dem Arbeitsordner direkt in der Antwort, Titel ohne Markdown-Zeichen.
+- **Kanban:** Beschreibung, Ergebnis und Kommentare werden formatiert angezeigt.
+- **macOS / Installation:** Wieder als DMG statt PKG: öffnen und die App auf „Programme“
+  ziehen. Einstellungen aus einer PKG-Installation bleiben erhalten.
+
+### Fixed
+- **Chat / Senden während Hermes arbeitet:** Es gab nur den roten Knopf, und der brach die
+  Antwort ab. Jetzt steht ein Senden-Knopf daneben, sobald etwas eingetippt ist.
+- **Chat / Listen:** Die Nummerierung begann in manchen Antworten bei jedem Punkt wieder bei
+  1. Verschachtelte Listen, eingerückte Codeblöcke, Tabellen ohne Außenstriche und Links mit
+  Klammern werden richtig dargestellt.
+- **Desktop-App:** Downloads waren gesperrt (Explorer, Dateibaum, Wiki-Export).
+- **Kanban:** Eine Aktion während der automatischen Aktualisierung ging in der Anzeige unter.
+- **Sprachen:** Rund 45 Texte im Chat waren fest auf Deutsch.
+- **Briefing, News, Explorer:** Einige Knöpfe hatten keine Gestaltung; auf dem Handy klebten
+  Überschriften am Menü.
+
+### Removed
+- Toter Code: 135 ungenutzte Texte je Sprache, nicht erreichbarer Dialog „Neue Erinnerung“,
+  59 ungenutzte CSS-Regeln.
+
+---
+
 ## [1.5.3] — 2026-12-23
 
 🩹 **Chat: „arbeitet“ bleibt nicht mehr stehen, wenn Hermes fertig ist, und „Stopp“ beendet die Anzeige immer.**

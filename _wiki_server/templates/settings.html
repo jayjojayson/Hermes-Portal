@@ -130,64 +130,8 @@
 .memory-textarea:focus {
     box-shadow: inset 0 0 0 2px var(--accent-primary);
 }
-.memory-actions {
-    padding: 12px 16px;
-    display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-    border-top: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
-}
 
 /* === Memory Entry Cards === */
-.memory-entry-card {
-    background: var(--bg-primary);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    overflow: hidden;
-    transition: border-color 0.2s;
-    margin-bottom: 12px;
-}
-.memory-entry-card:hover {
-    border-color: var(--accent-primary);
-}
-.memory-entry-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    background: var(--bg-tertiary);
-    border-bottom: 1px solid var(--border-color);
-}
-.memory-entry-label {
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--accent-secondary);
-    flex-shrink: 0;
-    background: var(--accent-glow);
-    padding: 2px 8px;
-    border-radius: 6px;
-}
-.memory-entry-preview {
-    padding: 12px 16px;
-    font-size: 0.88rem;
-    color: var(--text-secondary);
-    line-height: 1.5;
-    cursor: pointer;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-}
-.memory-entry-preview:hover {
-    background: var(--bg-secondary);
-}
-.memory-entry-editor {
-    border-top: 1px solid var(--border-color);
-}
 
 .save-feedback {
     display: inline-block;
@@ -283,7 +227,6 @@
     font-size: 0.95rem;
     color: var(--text-primary);
 }
-.cron-card-meta { display: flex; align-items: center; gap: 6px; }
 .cron-card-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 .cron-card-cmd {
     font-family: monospace;
@@ -324,22 +267,6 @@
 .source-badge.hermes { background: var(--accent-glow-3, rgba(168,85,247,0.15)); color: var(--accent-3, #a855f7); }
 .source-badge.builtin { background: rgba(59,130,246,0.15); color: #3b82f6; }
 .source-badge.custom { background: rgba(34,197,94,0.15); color: #22c55e; }
-
-.cron-actions {
-    display: flex;
-    gap: 6px;
-    white-space: nowrap;
-}
-.cron-actions button,
-.cron-actions a {
-    padding: 5px 10px;
-    border-radius: 6px;
-    font-size: 0.82rem;
-    border: none;
-    cursor: pointer;
-    text-decoration: none;
-    transition: all 0.15s;
-}
 .btn-sm { padding: 5px 12px; font-size: 0.82rem; border-radius: 6px; border: none; cursor: pointer; transition: all 0.15s; }
 .btn-sm-primary { background: var(--accent-primary); color: #fff; }
 .btn-sm-primary:hover { filter: brightness(1.15); }
@@ -376,99 +303,7 @@
     margin-top: 0.25rem;
 }
 
-.usage-bar-chart {
-    background: var(--bg-primary);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 1.5rem;
-}
-.usage-bar-chart h4 {
-    margin: 0 0 1rem 0;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    font-weight: 500;
-}
-.usage-bar-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-}
-.usage-bar-label {
-    width: 55px;
-    text-align: right;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    font-family: monospace;
-    flex-shrink: 0;
-}
-.usage-bar-track {
-    flex: 1;
-    height: 18px;
-    background: var(--bg-secondary);
-    border-radius: 4px;
-    overflow: hidden;
-    position: relative;
-}
-.usage-bar-fill {
-    height: 100%;
-    border-radius: 4px;
-    transition: width 0.4s ease;
-    min-width: 2px;
-}
-.usage-bar-fill.low { background: var(--accent-primary); }
-.usage-bar-fill.mid { background: #f39c12; }
-.usage-bar-fill.high { background: #ef4444; }
-.usage-bar-count {
-    width: 50px;
-    font-size: 0.8rem;
-    color: var(--text-primary);
-    font-family: monospace;
-    flex-shrink: 0;
-}
-
 /* === Skills-Suche === */
-.skills-search-bar {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 1rem;
-    align-items: center;
-}
-.skills-search-bar input {
-    flex: 1;
-    padding: 8px 12px;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    font-size: 0.9rem;
-}
-.skills-search-bar input:focus {
-    outline: none;
-    border-color: var(--accent-primary);
-}
-.skills-filter-bar {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin-bottom: 1rem;
-}
-.filter-chip {
-    padding: 3px 12px;
-    border-radius: 12px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    border: 1px solid var(--border-color);
-    background: var(--bg-primary);
-    color: var(--text-secondary);
-    transition: all 0.15s;
-}
-.filter-chip:hover, .filter-chip.active {
-    background: var(--accent-primary);
-    color: #fff;
-    border-color: var(--accent-primary);
-}
 .skills-count {
     font-size: 0.82rem;
     color: var(--text-secondary);
@@ -666,15 +501,6 @@
 .split-left-list {
     flex: 1;
     overflow-y: auto;
-}
-.split-left-filter {
-    display: flex;
-    gap: 4px;
-    margin-top: 8px;
-}
-.split-left-filter .filter-chip {
-    font-size: 0.72rem;
-    padding: 2px 8px;
 }
 @media (max-width: 768px) {
     .split-view { flex-direction: column; }
@@ -1960,26 +1786,6 @@
         <div class="modal-buttons">
             <button class="btn-sm btn-sm-warning" onclick="closeCronModal()">Abbrechen</button>
             <button class="btn-sm btn-sm-primary" onclick="saveCronjob()">💾 {{ t('common.save') }}</button>
-        </div>
-    </div>
-</div>
-
-<!-- New Memory Modal -->
-<div class="modal-overlay" id="new-memory-modal">
-    <div class="modal">
-        <h3>➕ Neue Erinnerung</h3>
-        <label>Ziel-Datei</label>
-        <select id="new-memory-file" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-secondary);color:var(--text-primary);font-size:0.9rem;">
-            <option value="memory">💾 MEMORY.md (Allgemeine Erinnerungen)</option>
-            <option value="user">👤 USER.md (Benutzer-Profil)</option>
-            <option value="soul">🔮 SOUL.md (Persönlichkeit)</option>
-        </select>
-        <label style="margin-top:1rem;">Inhalt</label>
-        <textarea id="new-memory-content" rows="8" style="width:100%;margin-top:4px;background:var(--bg-secondary);color:var(--text-primary);border:1px solid var(--border-color);border-radius:6px;padding:10px;font-family:var(--mono);font-size:0.88rem;resize:vertical;box-sizing:border-box;" placeholder="Neue Erinnerung / Erkenntnis hier eingeben..."></textarea>
-        <div class="modal-buttons" style="margin-top:1rem;">
-            <span class="save-feedback" id="new-memory-feedback">✓ Gespeichert!</span>
-            <button class="btn-sm btn-sm-warning" onclick="closeNewMemoryModal()">Abbrechen</button>
-            <button class="btn-sm btn-sm-primary" onclick="saveNewMemory()">💾 {{ t('common.save') }}</button>
         </div>
     </div>
 </div>
@@ -3692,45 +3498,6 @@ function saveMemory(key) {
             feedback.classList.add('show', 'error');
             setTimeout(function() { feedback.classList.remove('show', 'error'); feedback.textContent = '✓ Gespeichert!'; }, 2000);
         }
-    });
-}
-
-function openNewMemoryModal() {
-    document.getElementById('new-memory-modal').classList.add('active');
-    document.getElementById('new-memory-content').value = '';
-    document.getElementById('new-memory-feedback').classList.remove('show', 'error');
-}
-
-function closeNewMemoryModal() {
-    document.getElementById('new-memory-modal').classList.remove('active');
-}
-
-function saveNewMemory() {
-    var fileKey = document.getElementById('new-memory-file').value;
-    var content = document.getElementById('new-memory-content').value;
-    var feedback = document.getElementById('new-memory-feedback');
-
-    if (!content.trim()) {
-        alert('Bitte Inhalt eingeben!');
-        return;
-    }
-
-    fetch('/api/settings/memories/' + encodeURIComponent(fileKey), {
-        method: 'POST',
-        headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
-        body: 'content=' + encodeURIComponent(content)
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-        if (d.status === 'ok') {
-            if (feedback) { feedback.textContent = '✓ Gespeichert!'; feedback.classList.add('show'); }
-            setTimeout(function() { closeNewMemoryModal(); }, 600);
-        } else {
-            if (feedback) { feedback.textContent = '✗ ' + (d.error || 'Fehler'); feedback.classList.add('show', 'error'); }
-        }
-    })
-    .catch(function(e) {
-        if (feedback) { feedback.textContent = '✗ Netzwerkfehler'; feedback.classList.add('show', 'error'); }
     });
 }
 

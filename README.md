@@ -44,16 +44,17 @@ dark-mode web UI:
 - **🗂️ Kanban** — the Hermes task board: create, assign, comment and follow cards ([more](#️-kanban-page))
 - **📂 Explorer** — File browser for your exchange folder: upload files, whole folders (drag & drop) and ZIP/TAR archives (extracted on import), download folders as ZIP
 - **💬 Chat** — Work with Hermes like in the desktop app:
-  - 🗂️ Sidebar with your **Hermes sessions** (read from `~/.hermes/state.db`), grouped by day, with search — resume, ✎ rename, 🗑 delete
+  - 🗂️ Sidebar with your **Hermes sessions** (read from `~/.hermes/state.db`), grouped by day — resume, 📌 pin, ✎ rename, 🗑 delete, save as Markdown
+  - 🔍 **Search across all messages** (Ctrl/⌘ K) and in the open conversation (Ctrl/⌘ F)
   - 📡 **Live answers:** text and tool calls appear while Hermes is working; approve commands and answer questions with one click ([more](#-live-answers-in-the-chat))
-  - ⏳ **Queue:** keep typing while Hermes is working; the message is sent afterwards. ↑/↓ brings back earlier messages, drafts are kept per session
+  - ⏳ **Queue:** keep typing while Hermes is working; the message is sent afterwards, or goes into the running reply as a note with "↪". ↑/↓ brings back earlier messages, drafts are kept per session
   - ↔️ Drag the session list and the explorer to the width you like (double-click the line to reset)
   - ⏹ Real stop button (stops the running Hermes process, local and SSH)
   - ⚙️ Tool calls and 💭 reasoning in one expandable line once the answer is done, Markdown replies with copyable code, clickable file paths
   - 📝 Built-in Monaco editor with file tree: create, upload (folders too), rename, delete, download; Ctrl/Cmd+S, conflict detection, image/PDF/audio/video preview
-  - 📎 Attachments land in the exchange folder on the VM, so Hermes can read them in SSH mode too
+  - 📎 Attachments, including pasted ones, land in the exchange folder on the VM, so Hermes can read them in SSH mode too
   - 🎤 Voice input (live in the browser, otherwise transcribed by Hermes; [needs HTTPS or localhost](#-microphone-in-the-chat)) · 📁 Server-side folder picker (or SMB mount path)
-  - 🧠 Shows the active model; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
+  - 🧠 Shows the active model and how full the context is; switch it like `/model` in Telegram (picker with the same list, per session or `--global`)
   - ⌨️ Slash commands with suggestions: `/new [title]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` sends text starting with "/" unchanged)
   - ↑↓ Jump to the start or end of a chat; sessions open at the latest message
   - Optional **Yolo mode** (switch in the chat or in Settings) lets Hermes run commands without asking
@@ -69,7 +70,7 @@ dark-mode web UI:
 |--------------|------|-------|
 | Docker / Proxmox | **Docker** (recommended) | One command, multi-arch image on GHCR |
 | Home Assistant | **HA Add-on** | One-click install, integrates with HA Ingress |
-| macOS | **`.pkg` installer** | Apple Silicon (M1/M2/M3/M4) — see Gatekeeper note below |
+| macOS | **`.dmg`** | Apple Silicon (M1/M2/M3/M4) — see Gatekeeper note below |
 | Windows 10/11 | **`.exe` Setup wizard** | Native installer, Edge WebView2 backend |
 | Linux desktop | **`.AppImage`** | `chmod +x` and run |
 | Anything else (Python 3.11+) | **From source** | `pip install -r _wiki_server/requirements.txt` |
@@ -96,21 +97,24 @@ store, click *Install*. The repo ships a `repository.yaml` + a self-contained
 add-on that pulls its sources directly from the matching git tag — no manual
 build steps.
 
-### 🍎 macOS (PKG installer)
+### 🍎 macOS (DMG)
 
-Download `Hermes-Portal-macOS.pkg` from the
-[Releases](https://github.com/jayjojayson/Hermes-Portal/releases). Since the
-PKG is ad-hoc signed (not Apple-notarized — that would require a paid Apple
-Developer ID), macOS Gatekeeper may complain on first install. Strip the
-quarantine flag once before opening:
+Download `Hermes-Portal-macOS.dmg` from the
+[Releases](https://github.com/jayjojayson/Hermes-Portal/releases). The app is
+ad-hoc signed, not notarized by Apple (that would require a paid Apple
+Developer account), so macOS blocks it at first. Strip the quarantine flag once
+**before** opening the DMG:
 
 ```bash
-xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg
+xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.dmg
 ```
 
-Then double-click the PKG → installer wizard guides you through →
-`Hermes Portal.app` lands in `/Applications/`. Launch via Launchpad or
-Spotlight. The app opens a native window (WKWebView, no Terminal,
+Then open the DMG and drag `Hermes Portal.app` into *Applications*. Already
+copied it? Use *System Settings → Privacy & Security → Open Anyway* instead.
+If you installed an earlier version with the PKG, choose *Replace*; your
+settings are kept.
+
+The app opens a native window (WKWebView, no Terminal,
 no Browser tab) and stores its data under
 `~/Library/Application Support/Hermes Portal/`.
 
@@ -328,7 +332,8 @@ it declines and tells you so in the chat.
 Shows the task board that ships with Hermes (`hermes kanban`). It is independent of the
 "Tasks" page, which still works with `aufgaben.md`.
 
-- Create cards and boards; assign, comment, block, resume, complete and archive cards
+- Create cards and boards; assign, comment, block, resume, complete, archive and delete cards
+- Clean up "Done" with 🧹: everything, or only cards older than 7 or 30 days
 - View the result, runs and log of every card
 - Refreshes on its own while the page is visible
 - Shows on the card why it did not end up in "Done" after a run
@@ -411,7 +416,7 @@ arriving and what went wrong.
 | Microphone blocked or no text appears | See [Microphone in the chat](#-microphone-in-the-chat). |
 | Briefing never updates | Check the cronjob: `hermes cron list` on the agent. |
 | Docker container won't start | `docker compose logs` — usually port 8090 conflict or volume permission. |
-| macOS PKG: "Damaged, can't open" | `xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg` before launching the installer. |
+| macOS: "Damaged" or "can't be opened" | `xattr -dr com.apple.quarantine "/Applications/Hermes Portal.app"`, then start it again. |
 | Windows SmartScreen warning | Click *More info* → *Run anyway*. We don't have an EV code-signing cert. |
 | HA add-on Find-IP shows container subnet | Portal runs in HA's Docker network — manually enter your LAN subnet (`192.168.x`) in the scan input. |
 

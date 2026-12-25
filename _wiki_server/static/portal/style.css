@@ -627,6 +627,7 @@ html.hp-blog .hero {
 html.hp-blog .hero::before { display: none; }
 html.hp-blog .hero h2 { margin-bottom: 4px; }
 @media (max-width: 768px) {
+    .page-head { padding-top: 14px; }
     .page-head .page-title,
     html.hp-blog .hero h2,
     html.hp-blog main > article.post.full > h2:first-child { font-size: 1.4rem; }
@@ -707,6 +708,11 @@ html[data-theme="light"] .btn-primary:hover,
 html[data-theme="light"] .btn-accent:hover { color: #fff; }
 
 .btn-sm { padding: 4px 11px; font-size: 0.8em; }
+.btn-sm-primary, .btn-sm-secondary { padding: 6px 13px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.btn-sm-primary { background: var(--accent); color: #fff; }
+.btn-sm-primary:hover { background: var(--accent-hover); }
+.btn-sm-secondary { background: var(--surface2); color: var(--text); border-color: var(--border); }
+.btn-sm-secondary:hover { background: var(--surface3); }
 .btn-success {
     background: var(--success);
     color: #0e1117;
@@ -716,16 +722,6 @@ html[data-theme="light"] .btn-accent:hover { color: #fff; }
     filter: brightness(1.1);
     box-shadow: 0 4px 14px rgba(74, 222, 128, 0.25);
     color: #0e1117;
-}
-.btn-warning {
-    background: transparent;
-    color: var(--warning);
-    border: 1px solid var(--border);
-}
-.btn-warning:hover {
-    background: rgba(251, 191, 36, 0.08);
-    border-color: var(--warning);
-    color: var(--warning);
 }
 .btn-danger {
     background: transparent;
@@ -1086,55 +1082,6 @@ html[data-theme="light"] .pagination .page-num.active { color: #fff; }
 /* ========================================================================
    Anleitung grid
    ======================================================================== */
-.anleitung-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1.25rem;
-    padding: 1rem 0;
-}
-.anleitung-card {
-    background: var(--glass);
-    backdrop-filter: blur(8px) saturate(140%);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    overflow: hidden;
-    transition: border-color 0.18s, box-shadow 0.18s;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
-}
-.anleitung-card:hover {
-    border-color: var(--accent);
-    box-shadow: 0 8px 32px var(--accent-glow);
-}
-.anleitung-card .card-category {
-    background: var(--accent-glow);
-    color: var(--accent);
-    padding: 6px 14px;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-family: var(--mono);
-    font-weight: 600;
-    border-bottom: 1px solid var(--border-soft);
-}
-.anleitung-card h3 {
-    padding: 1rem 1.25rem 0;
-    margin: 0;
-    letter-spacing: -0.01em;
-}
-.anleitung-card h3 a {
-    color: var(--text);
-    font-size: 1.05rem;
-    text-decoration: none;
-}
-.anleitung-card h3 a:hover { color: var(--accent); }
-.anleitung-card p {
-    padding: 0.5rem 1.25rem 1rem;
-    color: var(--text-dim);
-    font-size: 0.9rem;
-    margin: 0;
-}
-.anleitung-card .tags { padding: 0 1.25rem 1rem; }
 
 /* ========================================================================
    Wiki: page-list / log
@@ -1149,23 +1096,7 @@ html[data-theme="light"] .pagination .page-num.active { color: #fff; }
     transition: background 0.15s;
 }
 .page-list li:hover { background: var(--surface3); }
-
-.log-list { list-style: none; padding: 0; margin: 0; }
-.log-list li {
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border-soft);
-    font-family: var(--mono);
-    font-size: 0.78em;
-    color: var(--text-dim);
-}
-.log-list li:last-child { border: none; }
-
-.grid-2col {
-    display: grid;
-    grid-template-columns: 2fr 1fr;
-    gap: 22px;
-}
-@media (max-width: 800px) { .grid-2col { grid-template-columns: 1fr; } }
+@media (max-width: 800px) { }
 
 /* count-badge (Tags page) */
 .card h2 .count {
@@ -1468,10 +1399,6 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* drag&drop drop-zone */
-.explorer-list.drop-active {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-glow);
-}
 .drop-overlay {
     position: fixed;
     inset: 0;
@@ -1491,43 +1418,6 @@ input:focus, select:focus, textarea:focus {
 .drop-overlay.active { display: flex; }
 
 /* file preview modal */
-.preview-modal {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.65);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    z-index: 9998;
-    display: none;
-    align-items: center;
-    justify-content: center;
-}
-.preview-modal.open { display: flex; }
-.preview-content {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    max-width: 90vw;
-    max-height: 90vh;
-    padding: 18px;
-    overflow: auto;
-    position: relative;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.5);
-}
-.preview-content .close {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    color: var(--text);
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    cursor: pointer;
-    font-size: 1.1em;
-}
-.preview-content .close:hover { border-color: var(--accent); background: var(--accent-glow); }
 
 /* ========================================================================
    Blog-Seiten (News, Aufgaben, Briefing) mit ausgeklappter Sidebar (v1.4.4)
@@ -1614,3 +1504,20 @@ html.hp-blog main [class*="row"] > * { min-width: 0; overflow-wrap: anywhere; }
     body.has-sidebar { padding-left: 0; }
     .card, article.post { box-shadow: none; border-color: #ccc; background: #fff; }
 }
+
+/* Farben in Codeblöcken von Chat und Kanban (markdown.js) */
+.hl-key { color: #c792ea; }
+.hl-str { color: #a5d6a7; }
+.hl-num { color: #f9ae77; }
+.hl-com { color: #8b95a7; font-style: italic; }
+.hl-add { color: #86efac; }
+.hl-del { color: #fca5a5; }
+html[data-theme="light"] .hl-key { color: #7c3aed; }
+html[data-theme="light"] .hl-str { color: #15803d; }
+html[data-theme="light"] .hl-num { color: #b45309; }
+html[data-theme="light"] .hl-com { color: #64748b; }
+html[data-theme="light"] .hl-add { color: #15803d; }
+html[data-theme="light"] .hl-del { color: #b91c1c; }
+html[data-theme="light"] .message.user [class^="hl-"] { color: inherit; }
+
+.explorer-usage-refresh { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 4px 10px; cursor: pointer; }

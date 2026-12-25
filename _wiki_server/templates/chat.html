@@ -24,9 +24,7 @@ html, body[data-page="chat"] {
     margin-left: 0 !important;
 }
 body[data-page="chat"] > main,
-body[data-page="chat"] .main-content,
-body[data-page="chat"] .content-wrapper,
-body[data-page="chat"] .page-wrapper {
+body[data-page="chat"] .content-wrapper {
     padding-left: 0 !important;
     margin-left: 0 !important;
 }
@@ -163,33 +161,28 @@ body.chat-splitter-dragging .chat-sidebar { transition: none; }
 .chat-list-item:hover { background: var(--surface3); }
 .chat-list-item.active { background: var(--accent-glow); box-shadow: inset 0 0 0 1px var(--border-soft); }
 .chat-list-item.active .chat-list-title,
-.chat-list-item.active .chat-list-preview,
-.chat-list-item.active .chat-list-time { color: var(--text); }
+.chat-list-item.active .chat-list-preview { color: var(--text); }
 .chat-list-title { font-weight: 600; font-size: 0.85rem; color: var(--text); }
 .chat-list-preview {
     font-size: 0.75rem; color: var(--text-dim); white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; margin-top: 2px; padding-right: 20px;
 }
-.chat-list-time { font-size: 0.65rem; color: var(--text-dim); margin-top: 3px; text-align: right; }
-/* Aktions-Container oben rechts in jedem Session-Eintrag: ✎ Umbenennen + × Löschen */
-.chat-list-actions {
-    position: absolute;
-    right: 6px;
-    top: 8px;
-    display: flex;
-    gap: 6px;
-    align-items: center;
+/* Aktionen oben rechts in jedem Eintrag. Ohne Maus gibt es kein „darüberfahren“: dort immer sichtbar. */
+.chat-list-actions { position: absolute; right: 4px; top: 5px; display: flex; border-radius: 6px; background: var(--surface3); opacity: 0; transition: opacity 0.15s; }
+.chat-item-act { background: none; border: 0; border-radius: 6px; color: var(--text-dim); cursor: pointer; font: inherit; font-size: 0.8rem; line-height: 1; padding: 5px 6px; }
+.chat-item-act:hover { color: var(--accent); }
+.chat-item-act[data-act=delete]:hover { color: var(--danger); }
+.chat-list-item:hover .chat-list-actions, .chat-list-item:focus-within .chat-list-actions { opacity: 1; }
+.chat-list-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-list-preview.hit { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; padding-right: 0; }
+.chat-list-meta .badge.unread { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chat-search-clear { position: absolute; right: 14px; top: 3px; background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 5px 8px; }
+mark { background: rgba(250, 204, 21, 0.35); color: inherit; border-radius: 3px; }
+mark.now { background: #facc15; color: #111; }
+@media (hover: none) {
+    .chat-list-actions { opacity: 1; background: none; }
+    .chat-list-title { padding-right: 78px; }
 }
-.chat-rename-btn, .chat-del-btn {
-    color: var(--text-dim); cursor: pointer; padding: 0 4px; line-height: 1;
-    opacity: 0; transition: opacity 0.15s, color 0.15s;
-}
-.chat-rename-btn { font-size: 0.9rem; }
-.chat-del-btn { font-size: 1rem; }
-.chat-list-item:hover .chat-rename-btn,
-.chat-list-item:hover .chat-del-btn { opacity: 1; }
-.chat-rename-btn:hover { color: var(--accent); }
-.chat-del-btn:hover { color: var(--danger); }
 
 /* === Chat Area === */
 .chat-area {
@@ -411,6 +404,36 @@ body.chat-splitter-dragging .chat-sidebar { transition: none; }
     margin-top: 4px; text-align: right;
 }
 .message.bot .message-time { text-align: left; }
+.message-col { min-width: 0; }
+.message-time { display: flex; align-items: center; gap: 2px; min-height: 24px; }
+.message.user .message-time { justify-content: flex-end; }
+.message-time > span { margin-right: 4px; }
+.msg-act { background: none; border: 0; border-radius: 6px; color: var(--text-dim); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 5px 7px;
+    opacity: 0; transition: opacity 0.15s; }
+.msg-act:hover { color: var(--accent); background: var(--surface2); }
+.message:hover .msg-act, .msg-act:focus-visible, .message.last .msg-act { opacity: 1; }
+@media (hover: none) { .msg-act { opacity: 1; } }
+.steer-line { align-self: flex-start; margin-left: 44px; padding: 5px 10px; border-left: 3px solid var(--accent); font-size: 0.82rem; color: var(--text-dim);
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-seg.steer-line { margin-left: 0; }
+
+/* Suche in der Unterhaltung, Menü und Kontext-Anzeige (v1.5.4) */
+.chat-find { display: flex; align-items: center; gap: 6px; padding: 6px 20px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 0.82rem; color: var(--text-dim); }
+.chat-find input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); color: var(--text); font: inherit; }
+.chat-find button { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); cursor: pointer; padding: 4px 9px; }
+.chat-find button:hover { color: var(--accent); border-color: var(--accent); }
+.chat-menu-wrap { position: relative; }
+.chat-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 200; min-width: 230px; padding: 4px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,0.35); }
+.chat-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 9px 10px; color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.chat-menu button:hover, .chat-menu button:focus-visible { background: var(--accent-glow); }
+.chat-menu button.danger { color: var(--danger); }
+#chat-pin-btn { filter: grayscale(1); opacity: 0.7; }
+#chat-pin-btn.on { filter: none; opacity: 1; border-color: var(--accent); }
+.context-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; background: none; border: 0; color: var(--text-dim); font: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap; }
+.context-chip i { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--ring, var(--accent)) var(--pct, 0%), var(--border) 0);
+    -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px); mask: radial-gradient(circle, transparent 4.5px, #000 5px); }
+.context-chip.full { --ring: var(--warning); color: var(--warning); }
 
 /* Typing indicator */
 .typing-indicator {
@@ -526,6 +549,13 @@ body.chat-splitter-dragging .chat-sidebar { transition: none; }
     margin: 8px 0;
 }
 .message-bubble pre code { background: none; padding: 0; }
+html[data-theme="light"] .message-bubble code { background: rgba(26,30,44,0.07); }
+html[data-theme="light"] .message-bubble.md pre { background: #fff; border: 1px solid var(--border); }
+html[data-theme="light"] .message-bubble pre code { background: none; }
+html[data-theme="light"] .message.user .message-bubble code { background: rgba(255,255,255,0.2); }
+html[data-theme="light"] .message.user .message-bubble.md pre { background: rgba(0,0,0,0.18); border-color: transparent; }
+.message-bubble.md > :first-child { margin-top: 0; }
+.message-bubble.md > :last-child { margin-bottom: 0; }
 .message-bubble strong { font-weight: 600; }
 .message-bubble em { font-style: italic; }
 
@@ -723,6 +753,10 @@ body[data-page="chat"] .footer {
 .chat-list-meta .badge.ch-telegram { color: #38bdf8; border-color: rgba(56,189,248,0.45); }
 
 .chat-area-header { gap: 8px; }
+.chat-header-btn.mobile, .chat-menu .mobile, .chat-shade { display: none; }
+@media (max-width: 768px) { .chat-container .message { max-width: 94%; } .chat-container .message.activity { max-width: 100%; padding-left: 0; } }
+html[data-theme="dark"] .message.user .message-bubble { background: #3f63d2; }
+.chat-list-actions:not(.pinned) [data-act=pin] { filter: grayscale(1); opacity: 0.6; }
 /* v1.4.6: Handy – Eingabe samt Modell, Mikro und Anhang immer sichtbar */
 .chat-input-section { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 768px) {
@@ -743,7 +777,18 @@ body[data-page="chat"] .footer {
     .model-chip { max-width: 42vw; }
     .model-chip-name { min-width: 0; }
     .chat-col-resize { display: none; }
-    /* Seitenleisten legen sich über den Chat, statt ihn zusammenzudrücken */
+    /* Seitenleisten legen sich über den Chat. Eingeklappt sind sie ganz weg,
+       geöffnet werden sie über ☰ und 📂 im Chat-Kopf (v1.5.4). */
+    .chat-sidebar.collapsed, .chat-files-col.collapsed { display: none; }
+    .chat-header-btn { min-width: 36px; height: 34px; font-size: 0.95rem; }
+    .chat-header-btn.mobile { display: inline-block; }
+    #chat-find-btn, #chat-pin-btn { display: none; }     /* auf dem Handy im Menü ⋯ */
+    .chat-menu .mobile { display: block; }
+    #context-chip-text { display: none; }
+    .chat-shade.open { display: block; position: absolute; inset: 0; z-index: 55; background: rgba(0,0,0,0.45); }
+    .message-avatar { display: none; }
+    .chat-messages { padding: 14px 12px; }
+    .steer-line, .turn-steps { margin-left: 0 !important; }
     .chat-sidebar:not(.collapsed), .chat-files-col:not(.collapsed) {
         position: absolute; top: 0; bottom: 0; z-index: 60;
         width: min(86vw, 330px); box-shadow: 0 10px 40px rgba(0,0,0,0.45);
@@ -788,8 +833,9 @@ body[data-page="chat"] .footer {
     color: var(--text-dim); border-radius: 6px; font-size: 0.7rem; padding: 1px 6px; cursor: pointer;
     opacity: 0; transition: opacity 0.15s;
 }
-.code-wrap:hover .copy-btn, .message-bubble:hover > .copy-btn { opacity: 1; }
-.message-bubble > .copy-btn { top: -10px; right: -6px; }
+.code-wrap:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .copy-btn { opacity: 1; } }
+.md-img { display: block; max-width: 100%; max-height: 380px; border-radius: 8px; margin: 6px 0; }
 a.file-link { cursor: pointer; text-decoration: underline dotted; }
 .message { max-width: 85%; }
 .message.activity { align-self: stretch; max-width: 100%; padding-left: 42px; }
@@ -828,7 +874,8 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 .reasoning-block summary { cursor: pointer; }
 .reasoning-block pre { white-space: pre-wrap; font-size: 0.75rem; max-height: 260px; overflow: auto; }
 .message.local .message-bubble { border-style: dashed !important; }
-.chat-truncated { text-align: center; font-size: 0.75rem; color: var(--text-dim); }
+.chat-truncated { align-self: center; font: inherit; font-size: 0.78rem; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.chat-truncated:disabled { color: var(--text-dim); cursor: default; }
 .typing-indicator .typing-elapsed { font-variant-numeric: tabular-nums; }
 
 /* Warteschlange über dem Eingabefeld (v1.5.0) */
@@ -840,6 +887,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 .chat-queue-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-queue button { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--text-dim);
     cursor: pointer; font: inherit; padding: 2px 8px; }
+.chat-queue .chat-queue-now { color: var(--accent); white-space: nowrap; }
 .chat-queue button:hover { color: var(--accent); border-color: var(--accent); }
 
 /* Live-Antwort (v1.4.9) */
@@ -894,36 +942,60 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
     <!-- Hermes-Sessions (wie in der Hermes-Desktop-App) -->
     <div class="chat-sidebar" id="chat-sidebar">
         <div class="chat-sidebar-header">
-            <button class="chat-sidebar-collapse-btn" onclick="toggleSessionSidebar()" id="chat-sidebar-toggle" title="Session-Liste ein-/ausklappen">‹</button>
+            <button class="chat-sidebar-collapse-btn" onclick="toggleSessionSidebar()" id="chat-sidebar-toggle" title="{{ t('chat.list.toggle') }}">‹</button>
             <h2>{{ t('chat.session.title') }}</h2>
             <div class="chat-sidebar-tools">
-                <button class="icon-btn" onclick="loadSessions()" title="Sessions neu laden">⟳</button>
+                <button class="icon-btn" onclick="loadSessions()" title="{{ t('chat.list.reload') }}">⟳</button>
                 <button class="btn-new-chat" onclick="newSession()" title="{{ t('chat.session.new') }}">+</button>
             </div>
         </div>
         <div class="chat-search">
-            <input type="text" id="chat-search-input" placeholder="{{ t('chat.session.search') }}" oninput="renderSessionList()">
+            <input type="text" id="chat-search-input" placeholder="{{ t('chat.session.search') }}" oninput="onSearchInput()" aria-label="{{ t('chat.session.search') }}">
+            <button type="button" class="chat-search-clear hidden" id="chat-search-clear" onclick="clearSearch()" title="{{ t('chat.search.clear') }}" aria-label="{{ t('chat.search.clear') }}">✕</button>
         </div>
-        <div class="chat-channel-tabs" id="chat-channel-tabs" role="tablist" aria-label="Sessions nach Herkunft filtern"></div>
-        <label class="chat-list-filter" title="Zeigt auch Cron-, Webhook-, Subagent- und archivierte Sessions">
-            <input type="checkbox" id="chat-show-all" onchange="loadSessions()"> Alle Sessions (inkl. Cron &amp; Subagents)
+        <div class="chat-channel-tabs" id="chat-channel-tabs" role="tablist" aria-label="{{ t('chat.list.filter') }}"></div>
+        <label class="chat-list-filter" title="{{ t('chat.list.all_hint') }}">
+            <input type="checkbox" id="chat-show-all" onchange="loadSessions()"> {{ t('chat.list.all') }}
         </label>
         <div class="chat-list" id="chat-list">
-            <div class="chat-files-empty">Lade Hermes-Sessions …</div>
+            <div class="chat-files-empty">{{ t('chat.list.loading') }}</div>
         </div>
     </div>
 
     <div class="chat-col-resize" data-col="left" role="separator" aria-orientation="vertical" tabindex="0"
          title="{{ t('chat.resize.hint') }}" aria-label="{{ t('chat.resize.sessions') }}"></div>
 
+    <div class="chat-shade" id="chat-shade" onclick="closeSideColumns()"></div>
+
     <!-- Chat Area -->
     <div class="chat-area" id="chat-area">
         <div class="chat-area-header">
+            <button type="button" class="chat-header-btn mobile" onclick="toggleSessionSidebar()" title="{{ t('chat.list.toggle') }}" aria-label="{{ t('chat.list.toggle') }}">☰</button>
             <h3 id="chat-area-title">{{ t('chat.title') }} · {{ agent_name }}</h3>
             <span class="chat-session-meta" id="chat-session-meta"></span>
-            <button class="chat-header-btn hidden" id="chat-rename-btn" onclick="renameCurrentSession()" title="{{ t('chat.session.rename') }}">✎</button>
-            <button class="chat-header-btn hidden" id="chat-copyid-btn" onclick="copySessionResume()" title="Befehl zum Fortsetzen im Terminal kopieren">⌘ Resume</button>
-            <button class="chat-header-btn danger hidden" id="chat-delete-btn" onclick="deleteCurrentSession()" title="Session löschen">🗑</button>
+            <button type="button" class="chat-header-btn hidden" id="chat-find-btn" onclick="openFind()" title="{{ t('chat.find.title') }} (Ctrl/⌘ F)" aria-label="{{ t('chat.find.title') }}">🔍</button>
+            <button type="button" class="chat-header-btn hidden" id="chat-pin-btn" onclick="togglePin(state.sessionId)">📌</button>
+            <button type="button" class="chat-header-btn mobile" onclick="toggleFilesCol()" title="{{ t('chat.files.toggle') }}" aria-label="{{ t('chat.files.toggle') }}">📂</button>
+            <button type="button" class="chat-header-btn mobile" onclick="newSession()" title="{{ t('chat.session.new') }}" aria-label="{{ t('chat.session.new') }}">＋</button>
+            <div class="chat-menu-wrap hidden" id="chat-menu-wrap">
+                <button type="button" class="chat-header-btn" id="chat-menu-btn" onclick="toggleSessionMenu()" aria-haspopup="menu" aria-expanded="false" title="{{ t('chat.menu.title') }}" aria-label="{{ t('chat.menu.title') }}">⋯</button>
+                <div class="chat-menu hidden" id="chat-menu" role="menu">
+                    <button type="button" role="menuitem" class="mobile" onclick="openFind()">🔍 {{ t('chat.find.title') }}</button>
+                    <button type="button" role="menuitem" class="mobile" onclick="togglePin(state.sessionId)">📌 <span id="chat-menu-pin"></span></button>
+                    <button type="button" role="menuitem" onclick="renameSession(state.sessionId)">✎ {{ t('chat.session.rename') }}</button>
+                    <button type="button" role="menuitem" onclick="exportSession()">⬇ {{ t('chat.menu.export') }}</button>
+                    <button type="button" role="menuitem" onclick="copySessionResume()">⌘ {{ t('chat.menu.resume') }}</button>
+                    <button type="button" role="menuitem" class="danger" onclick="deleteSession(state.sessionId)">🗑 {{ t('chat.session.delete') }}</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-find hidden" id="chat-find" role="search">
+            <input type="text" id="chat-find-input" placeholder="{{ t('chat.find.title') }}" aria-label="{{ t('chat.find.title') }}" autocomplete="off">
+            <span id="chat-find-count" role="status"></span>
+            <button type="button" onclick="stepFind(-1)" title="{{ t('chat.find.prev') }}" aria-label="{{ t('chat.find.prev') }}">↑</button>
+            <button type="button" onclick="stepFind(1)" title="{{ t('chat.find.next') }}" aria-label="{{ t('chat.find.next') }}">↓</button>
+            <button type="button" onclick="closeFind()" title="{{ t('kanban.close') }}" aria-label="{{ t('kanban.close') }}">✕</button>
         </div>
 
         <!-- Empty State (neue Session) -->
@@ -976,7 +1048,7 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
             <div class="chat-input-box">
                 <div class="slash-popup hidden" id="slash-popup" role="listbox"></div>
                 <textarea class="chat-textarea" id="chat-textarea"
-                    placeholder="{{ t('chat.placeholder') }}  (Enter = senden, Shift+Enter = neue Zeile, / = Befehle)"
+                    placeholder="{{ t('chat.placeholder') }}  {{ t('chat.placeholder_keys') }}"
                     rows="1" autocomplete="off"
                     oninput="autoResize(this); updateSlashPopup(); saveDraft()"
                     onkeydown="handleKeyDown(event)"></textarea>
@@ -1001,11 +1073,18 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                         <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                     </div>
                     <div class="chat-tools-right">
+                        <button type="button" class="context-chip hidden" id="context-chip" onclick="runSlashCommand('/usage')"><i></i><span id="context-chip-text"></span></button>
                         <button type="button" class="model-chip" id="model-chip" onclick="openModelPicker()"
-                                title="Aktuelles Modell – klicken zum Wechseln (/model)">
+                                title="{{ t('chat.model.title') }}">
                             <span class="model-chip-icon">🧠</span>
                             <span class="model-chip-name" id="model-chip-name">…</span>
                             <span class="model-chip-scope" id="model-chip-scope"></span>
+                        </button>
+                        <button type="button" class="send-btn hidden" id="queue-btn" onclick="enqueueInput()" title="{{ t('chat.queue.add') }}" aria-label="{{ t('chat.queue.add') }}">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="12" y1="19" x2="12" y2="5"/>
+                                <polyline points="5 12 12 5 19 12"/>
+                            </svg>
                         </button>
                         <button class="send-btn" id="send-btn" onclick="handleSendOrStop()" title="{{ t('chat.button.send') }}" aria-label="{{ t('chat.button.send') }}">
                             <svg class="send-icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1021,8 +1100,8 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
                 <!-- Datei-Vorschau -->
                 <div class="file-preview-area hidden" id="file-preview-area">
                     <div class="file-preview-header">
-                        <span>📎 Anhänge (werden in den Austausch-Ordner hochgeladen)</span>
-                        <button class="btn-clear-files" onclick="clearFiles()">✕ Entfernen</button>
+                        <span>📎 {{ t('chat.attach.title') }}</span>
+                        <button class="btn-clear-files" onclick="clearFiles()">✕ {{ t('chat.attach.clear') }}</button>
                     </div>
                     <div class="file-preview-list" id="file-preview-list"></div>
                 </div>
@@ -1031,17 +1110,17 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
     </div>
 
     <!-- Splitter (drag-bar zwischen Chat und Editor) -->
-    <div class="chat-splitter" id="chat-splitter" title="Ziehen zum Verschieben"></div>
+    <div class="chat-splitter" id="chat-splitter" title="{{ t('chat.editor.drag') }}"></div>
 
     <!-- Code-Editor (öffnet bei Klick auf Datei im Tree) -->
     <div class="chat-editor-col" id="chat-editor-col">
         <div class="chat-editor-header">
             <span class="chat-editor-title" id="chat-editor-title">—</span>
             <span class="chat-editor-path" id="chat-editor-path"></span>
-            <button class="btn-sm btn-sm-secondary" id="chat-editor-reload-btn" onclick="reloadEditorFile()" title="Datei neu laden">⟳</button>
-            <button class="btn-sm btn-sm-secondary" id="chat-editor-insert-btn" onclick="insertEditorPathIntoChat()" title="Pfad in die Nachricht einfügen">＠</button>
-            <button class="btn-sm btn-sm-primary" id="chat-editor-save-btn" onclick="saveEditorFile()" title="Speichern (Strg/Cmd+S)" disabled>💾 Speichern</button>
-            <button class="btn-sm btn-sm-secondary" onclick="closeEditor()" title="Editor schließen">✕</button>
+            <button class="btn-sm btn-sm-secondary" id="chat-editor-reload-btn" onclick="reloadEditorFile()" title="{{ t('chat.editor.reload') }}">⟳</button>
+            <button class="btn-sm btn-sm-secondary" id="chat-editor-insert-btn" onclick="insertEditorPathIntoChat()" title="{{ t('chat.file.insert') }}">＠</button>
+            <button class="btn-sm btn-sm-primary" id="chat-editor-save-btn" onclick="saveEditorFile()" title="{{ t('chat.editor.save') }} (Ctrl/⌘ S)" disabled>💾 {{ t('chat.editor.save') }}</button>
+            <button class="btn-sm btn-sm-secondary" onclick="closeEditor()" title="{{ t('chat.editor.close') }}">✕</button>
         </div>
         <div class="chat-editor-body">
             <div id="monaco-host"></div>
@@ -1056,16 +1135,16 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
     <!-- Datei-Baum des Arbeitsordners -->
     <div class="chat-files-col" id="chat-files-col">
         <div class="chat-files-header">
-            <button class="chat-files-toggle" onclick="toggleFilesCol()" title="Ein-/Ausklappen" id="chat-files-toggle-btn">›</button>
-            <span class="chat-files-title" id="chat-files-title">📂 Arbeitsordner</span>
-            <button class="chat-files-toggle chat-files-refresh" onclick="refreshFileTree()" title="Aktualisieren">🔄</button>
+            <button class="chat-files-toggle" onclick="toggleFilesCol()" title="{{ t('chat.files.toggle') }}" id="chat-files-toggle-btn">›</button>
+            <span class="chat-files-title" id="chat-files-title">📂 {{ t('chat.files.title') }}</span>
+            <button class="chat-files-toggle chat-files-refresh" onclick="refreshFileTree()" title="{{ t('chat.files.reload') }}">🔄</button>
         </div>
         <div class="chat-files-toolbar">
-            <button onclick="treeNewFile()" title="Neue Datei im markierten Ordner">＋📄</button>
-            <button onclick="treeNewFolder()" title="Neuer Ordner im markierten Ordner">＋📁</button>
-            <button onclick="document.getElementById('tree-upload-files').click()" title="Dateien in den markierten Ordner hochladen">⬆ Dateien</button>
-            <button onclick="document.getElementById('tree-upload-dir').click()" title="Ordner hochladen">⬆ Ordner</button>
-            <button id="tree-hidden-btn" onclick="toggleHiddenFiles()" title="Versteckte Dateien (.*) anzeigen">.*</button>
+            <button onclick="treeNewFile()" title="{{ t('chat.files.new_file') }}">＋📄</button>
+            <button onclick="treeNewFolder()" title="{{ t('chat.files.new_folder') }}">＋📁</button>
+            <button onclick="document.getElementById('tree-upload-files').click()" title="{{ t('chat.files.upload_hint') }}">⬆ {{ t('chat.files.upload') }}</button>
+            <button onclick="document.getElementById('tree-upload-dir').click()" title="{{ t('chat.files.upload_folder_hint') }}">⬆ {{ t('chat.files.upload_folder') }}</button>
+            <button id="tree-hidden-btn" onclick="toggleHiddenFiles()" title="{{ t('chat.files.hidden') }}">.*</button>
             <input type="file" id="tree-upload-files" multiple style="display:none;" onchange="treeUploadFromInput(this)">
             <input type="file" id="tree-upload-dir" webkitdirectory directory multiple style="display:none;" onchange="treeUploadFromInput(this)">
         </div>
@@ -1080,40 +1159,41 @@ a.file-link { cursor: pointer; text-decoration: underline dotted; }
 <!-- Monaco-Loader (lokal aus static/vendor) — url_for für HA-Ingress. -->
 <script src="{{ url_for('static', filename='vendor/monaco/vs/loader.js') }}" defer></script>
 <script src="{{ url_for('static', filename='portal/uploader.js') }}?v={{ portal_asset_version }}"></script>
+<script src="{{ url_for('static', filename='portal/markdown.js') }}?v={{ portal_asset_version }}"></script>
 
 <!-- Drag & Drop Overlay -->
 <div class="drag-overlay" id="drag-overlay">
     <div class="drag-overlay-icon">📎</div>
-    <div class="drag-overlay-text">Dateien hier ablegen, um sie an die Nachricht anzuhängen</div>
+    <div class="drag-overlay-text">{{ t('chat.attach.drop') }}</div>
 </div>
 
 <!-- Modell wählen (/model) – gleiche Liste wie der /model-Picker in Telegram -->
 <div class="modal-overlay" id="model-modal">
     <div class="modal-box model-modal-box">
         <div class="model-modal-head">
-            <h3>🧠 Modell und Denkstufe</h3>
+            <h3>🧠 {{ t('chat.model.title') }}</h3>
             <button type="button" class="icon-btn" onclick="loadModelList(true)" title="Modelllisten der Provider neu abrufen">⟳</button>
         </div>
         <div class="model-current" id="model-current"></div>
         <div class="model-scope">
-            <label><input type="radio" name="model-scope" value="session" checked> Nur diese Session</label>
-            <label><input type="radio" name="model-scope" value="global"> Als Standard für alle (config.yaml)</label>
+            <label><input type="radio" name="model-scope" value="session" checked> {{ t('chat.model.session') }}</label>
+            <label><input type="radio" name="model-scope" value="global"> {{ t('chat.model.global') }}</label>
         </div>
         <div class="reasoning-row">
-            <span class="reasoning-label" id="reasoning-label">💭 Denkstufe</span>
+            <span class="reasoning-label" id="reasoning-label">💭 {{ t('chat.model.reasoning') }}</span>
             <div class="reasoning-levels" id="reasoning-levels" role="group" aria-labelledby="reasoning-label"></div>
             <div class="reasoning-hint" id="reasoning-hint" role="status"></div>
         </div>
-        <input type="text" id="model-search" placeholder="Modell suchen …" oninput="renderModelList()" autocomplete="off">
-        <div class="model-list" id="model-list"><div class="chat-files-empty">Lade Modelle …</div></div>
+        <input type="text" id="model-search" placeholder="{{ t('chat.model.search') }}" oninput="renderModelList()" autocomplete="off">
+        <div class="model-list" id="model-list"><div class="chat-files-empty">{{ t('chat.model.loading') }}</div></div>
         <div class="model-custom">
-            <input type="text" id="model-custom-name" placeholder="Eigenes Modell, z.B. moonshotai/kimi-k3" autocomplete="off">
-            <select id="model-custom-provider"><option value="">Provider: automatisch</option></select>
-            <button type="button" class="modal-btn primary" onclick="applyCustomModel()">Übernehmen</button>
+            <input type="text" id="model-custom-name" placeholder="{{ t('chat.model.custom') }}" autocomplete="off">
+            <select id="model-custom-provider"><option value="">{{ t('chat.model.provider_auto') }}</option></select>
+            <button type="button" class="modal-btn primary" onclick="applyCustomModel()">{{ t('chat.model.apply') }}</button>
         </div>
         <div class="modal-actions">
-            <button type="button" class="modal-btn secondary hidden" id="model-reset-btn" onclick="resetSessionModel()">↺ Session-Auswahl zurücksetzen</button>
-            <button type="button" class="modal-btn secondary" onclick="closeModelPicker()">Schließen</button>
+            <button type="button" class="modal-btn secondary hidden" id="model-reset-btn" onclick="resetSessionModel()">↺ {{ t('chat.model.reset') }}</button>
+            <button type="button" class="modal-btn secondary" onclick="closeModelPicker()">{{ t('kanban.close') }}</button>
         </div>
     </div>
 </div>
@@ -1228,9 +1308,14 @@ var state = {
     sending: false,         // Nachricht ist unterwegs, der Job aber noch nicht bestätigt
     lastJobId: '',          // zuletzt abgeschlossener Job (nicht noch einmal übernehmen)
     queue: [],              // wartende Nachrichten: {sid, text, files, hold}
+    msgLimit: 400,          // so viele Beiträge der offenen Session laden
+    unread: {},             // Sessions mit neuer Antwort, die noch nicht geöffnet wurden
+    context: null,          // {sid, used, max} nach der letzten Antwort
+    hits: null,             // Treffer der Suche in allen Nachrichten: {q, list}
     pendingTitle: '',       // /new <titel> bzw. /title vor der ersten Nachricht
 };
 var pendingFiles = [];
+var PAGE_TITLE = document.title;
 
 // Chat füllt genau den sichtbaren Bereich unter dem Seitenkopf aus
 function isMobileView() {
@@ -1270,10 +1355,7 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(fitChatHeight, 1200);
     if (isMobileView()) {
         // Handy: Seitenleisten starten eingeklappt, der Chat bekommt die volle Breite
-        var sbm = document.getElementById('chat-sidebar');
-        if (!sbm.classList.contains('collapsed')) toggleSessionSidebar();
-        var fcm = document.getElementById('chat-files-col');
-        if (!fcm.classList.contains('collapsed')) toggleFilesCol();
+        closeSideColumns();
         // Kürzerer Platzhalter, damit das Feld auf dem Handy einzeilig bleibt
         var ta0 = document.getElementById('chat-textarea');
         ta0.placeholder = ta0.placeholder.split('  (')[0];
@@ -1288,11 +1370,42 @@ document.addEventListener('DOMContentLoaded', function () {
         var sid = fromHash ? decodeURIComponent(fromHash) : null;
         if (sid) selectSession(sid); else showEmptyState();
     });
-    setInterval(function () { if (!document.hidden) loadSessions(true); }, 30000);
+    // Läuft in einer anderen Session noch etwas, öfter nachsehen
+    var tick = 0;
+    setInterval(function () {
+        tick++;
+        if (!document.hidden && (tick % 5 === 0 || state.running.some(function (j) { return j.session_id !== state.sessionId; }))) loadSessions(true);
+    }, 6000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        document.title = PAGE_TITLE;
+    });
+    document.getElementById('chat-find-input').addEventListener('input', function () { _find.i = -1; markFound(); stepFind(0, _find.marks.length - 1); });
+    document.getElementById('chat-find-input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? 1 : -1); }
+    });
+    document.getElementById('chat-textarea').addEventListener('paste', pasteFiles);
     document.addEventListener('keydown', function (e) {
         if ((e.metaKey || e.ctrlKey) && e.key === 's' && document.getElementById('chat-editor-col').classList.contains('open')) {
             e.preventDefault();
             saveEditorFile();
+        }
+        var inEditor = e.target.closest && e.target.closest('#monaco-host'), key = e.key.toLowerCase();
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !inEditor) {
+            if (key === 'f' && state.sessionId) { e.preventDefault(); openFind(); }
+            if (key === 'k') {
+                e.preventDefault();
+                if (document.getElementById('chat-sidebar').classList.contains('collapsed')) toggleSessionSidebar();
+                document.getElementById('chat-search-input').focus();
+                document.getElementById('chat-search-input').select();
+            }
+        }
+        if (e.key === 'Escape') {
+            toggleSessionMenu(false);
+            closeFind();
+            closeModelPicker();
+            closePickerModal();
+            if (e.target.id === 'chat-search-input') clearSearch();
         }
     });
 });
@@ -1328,9 +1441,14 @@ function loadSessions(silent) {
     var all = document.getElementById('chat-show-all').checked ? '1' : '0';
     return api('/api/chat/sessions?all=' + all)
         .then(function (d) {
+            var before = state.running.map(function (j) { return j.session_id; });
             state.sessions = d.sessions || [];
             state.running = d.running || [];
+            before.forEach(function (sid) {     // anderswo fertig geworden
+                if (sid && sid !== state.sessionId && !isRunning(sid)) state.unread[sid] = true;
+            });
             renderSessionList();
+            updateHeader();
             if (silent) refreshIfNewer();
         })
         .catch(function (e) {
@@ -1357,7 +1475,7 @@ function refreshIfNewer() {
 }
 
 // Herkunft: Telegram & andere Messenger vs. direkter Chat (CLI, Portal, Desktop)
-var CHANNEL_LABELS = { all: 'Alle', direct: '💻 Direkt', telegram: '📱 Telegram', auto: '⚙️ Automatisch' };
+var CHANNEL_LABELS = { all: _T('chat.channel.all'), direct: '💻 ' + _T('chat.channel.direct'), telegram: '📱 Telegram', auto: '⚙️ ' + _T('chat.channel.auto') };
 state.channel = localStorage.getItem('hermesChatChannel') || 'all';
 
 function sessionChannel(s) {
@@ -1398,9 +1516,7 @@ function renderChannelTabs() {
 }
 
 function sessionTitle(s) {
-    if (s.title) return s.title;
-    if (s.preview) return s.preview.replace(/\s+/g, ' ').slice(0, 60);
-    return s.id;
+    return hpPlain(s.title) || hpPlain(s.preview).slice(0, 60) || s.id;
 }
 
 function isRunning(sid) {
@@ -1409,75 +1525,219 @@ function isRunning(sid) {
 }
 
 function dayGroup(ts) {
-    if (!ts) return 'Älter';
+    if (!ts) return _T('chat.group.older');
     var d = new Date(ts * 1000), now = new Date();
     var start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
-    if (ts >= start) return 'Heute';
-    if (ts >= start - 86400) return 'Gestern';
-    if (ts >= start - 6 * 86400) return 'Letzte 7 Tage';
-    if (ts >= start - 29 * 86400) return 'Letzte 30 Tage';
-    return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    if (ts >= start) return _T('chat.group.today');
+    if (ts >= start - 86400) return _T('chat.group.yesterday');
+    if (ts >= start - 6 * 86400) return _T('chat.group.week');
+    if (ts >= start - 29 * 86400) return _T('chat.group.month');
+    return d.toLocaleDateString(window.HP_LANG, { month: 'long', year: 'numeric' });
 }
 
 function renderSessionList() {
     var el = document.getElementById('chat-list');
     if (!el) return;
-    var q = (document.getElementById('chat-search-input').value || '').toLowerCase();
+    var q = searchText().toLowerCase(), box = document.getElementById('chat-search-clear');
+    box.classList.toggle('hidden', !q);
     renderChannelTabs();
     var list = state.sessions.filter(function (s) {
         if (state.channel !== 'all' && sessionChannel(s) !== state.channel) return false;
         if (!q) return true;
         return (sessionTitle(s) + ' ' + (s.preview || '') + ' ' + s.id + ' ' + (s.source || '')).toLowerCase().indexOf(q) >= 0;
     });
-    // Laufende Sessions (Antwort läuft oder in den letzten Minuten aktiv) stehen oben
-    var activeList = list.filter(function (s) { return isRunning(s.id) || s.live; });
-    if (activeList.length) {
-        list = activeList.concat(list.filter(function (s) { return activeList.indexOf(s) < 0; }));
-    }
-    if (!list.length) {
-        el.innerHTML = '<div class="chat-files-empty">' + (q || state.channel !== 'all' ? 'Keine Treffer.' :
-            escapeHtml(_T('chat.session.empty_line1')) + '<br>' + escapeHtml(_T('chat.session.empty_line2'))) + '</div>';
-        return;
-    }
+    // Oben Angeheftetes (bleibt dort stehen), dann was gerade läuft, danach nach Datum
+    function rank(s) { return s.pinned ? 0 : isRunning(s.id) || s.live ? 1 : 2; }
+    var groups = [_T('chat.group.pinned'), _T('chat.group.active')];
     var html = '', lastGroup = null;
-    list.forEach(function (s) {
-        var ts = s.last_active || s.started_at;
-        var group = activeList.indexOf(s) >= 0 ? 'Aktiv' : dayGroup(ts);
-        if (group !== lastGroup) {
-            html += '<div class="chat-list-group">' + escapeHtml(group) + '</div>';
+    [0, 1, 2].forEach(function (n) {
+        list.forEach(function (s) {
+            if (rank(s) !== n) return;
+            var group = n < 2 ? groups[n] : dayGroup(s.last_active || s.started_at);
+            if (group !== lastGroup) html += '<div class="chat-list-group">' + escapeHtml(group) + '</div>';
             lastGroup = group;
-        }
-        var active = s.id === state.sessionId ? ' active' : '';
-        var meta = [];
-        if (isRunning(s.id)) meta.push('<span class="running-dot" title="Antwort läuft"></span>');
-        else if (s.live) meta.push('<span class="live-dot" title="Gerade aktiv (noch nicht beendet)"></span>');
-        meta.push('<span>' + escapeHtml(formatTs(ts, true)) + '</span>');
-        if (s.message_count) meta.push('<span>' + s.message_count + ' Nachr.</span>');
-        if (s.source && s.source !== 'cli') meta.push('<span class="badge ch-' + escapeAttr(sessionChannel(s)) + '">' + escapeHtml(s.source) + '</span>');
-        if (s.pinned) meta.push('<span title="angepinnt">📌</span>');
-        html += '<div class="chat-list-item' + active + '" data-sid="' + escapeAttr(s.id) + '" title="' + escapeAttr(s.id) + '">' +
-            '<span class="chat-list-title">' + escapeHtml(sessionTitle(s)) + '</span>' +
-            (s.title && s.preview ? '<span class="chat-list-preview">' + escapeHtml(s.preview.replace(/\s+/g, ' ')) + '</span>' : '') +
-            '<span class="chat-list-meta">' + meta.join('') + '</span>' +
-            '<span class="chat-list-actions">' +
-                '<span class="chat-rename-btn" data-act="rename" title="' + escapeAttr(_T('chat.session.rename')) + '">✎</span>' +
-                '<span class="chat-del-btn" data-act="delete" title="Session löschen">×</span>' +
-            '</span></div>';
-    });
-    el.innerHTML = html;
-    el.querySelectorAll('.chat-list-item').forEach(function (item) {
-        item.addEventListener('click', function (ev) {
-            var sid = item.getAttribute('data-sid');
-            var act = ev.target.getAttribute && ev.target.getAttribute('data-act');
-            if (act === 'rename') { ev.stopPropagation(); renameSession(sid); return; }
-            if (act === 'delete') { ev.stopPropagation(); deleteSession(sid); return; }
-            selectSession(sid);
-            // Handy: nach der Auswahl die Liste schließen, damit der Chat sichtbar ist
-            if (isMobileView() && !document.getElementById('chat-sidebar').classList.contains('collapsed')) {
-                toggleSessionSidebar();
-            }
+            html += sessionItem(s);
         });
     });
+    // Treffer mitten im Gespräch, die Titel und erste Nachricht nicht zeigen
+    if (q.length >= 2) {
+        var hits = state.hits && state.hits.q === q ? state.hits.list : null;
+        var rest = (hits || []).filter(function (h) { return state.channel === 'all' || sessionChannel(h) === state.channel; });
+        if (rest.length) {
+            html += '<div class="chat-list-group">' + escapeHtml(_T('chat.search.in_messages')) + ' (' + rest.length + ')</div>' +
+                rest.map(function (h) { return sessionItem(h, q); }).join('');
+        } else if (!hits) html += '<div class="chat-files-empty">' + escapeHtml(_T('chat.search.running')) + '</div>';
+        else if (state.hits.error) html += '<div class="chat-list-error">⚠️ ' + escapeHtml(state.hits.error) + '</div>';
+        else if (!list.length) html += '<div class="chat-files-empty">' + escapeHtml(_T('chat.search.none')) + '</div>';
+    } else if (!list.length) {
+        html = '<div class="chat-files-empty">' + (q || state.channel !== 'all' ? escapeHtml(_T('chat.search.none')) :
+            escapeHtml(_T('chat.session.empty_line1')) + '<br>' + escapeHtml(_T('chat.session.empty_line2'))) + '</div>';
+    }
+    el.innerHTML = html;
+    el.querySelectorAll('.chat-list-item').forEach(function (item) {
+        var sid = item.getAttribute('data-sid');
+        item.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target === item) item.click(); });
+        item.addEventListener('click', function (ev) {
+            var act = ev.target.getAttribute && ev.target.getAttribute('data-act');
+            if (act === 'pin') { togglePin(sid); return; }
+            if (act === 'rename') { renameSession(sid); return; }
+            if (act === 'delete') { deleteSession(sid); return; }
+            var mid = item.getAttribute('data-mid'), words = searchText();
+            var opened = selectSession(sid);
+            if (mid) opened.then(function () { if (state.sessionId === sid) jumpToMessage(+mid, words); });
+            // Handy: nach der Auswahl die Liste schließen, damit der Chat sichtbar ist
+            if (isMobileView()) closeSideColumns();
+        });
+    });
+}
+
+function sessionItem(s, q) {
+    var meta = [], hit = q ? s.hit : null, ts = hit ? hit.timestamp : s.last_active || s.started_at;
+    if (isRunning(s.id)) meta.push('<span class="running-dot" title="' + escapeAttr(_T('chat.item.running')) + '"></span>');
+    else if (s.live) meta.push('<span class="live-dot" title="' + escapeAttr(_T('chat.item.live')) + '"></span>');
+    if (state.unread[s.id]) meta.push('<span class="badge unread">' + escapeHtml(_T('chat.item.unread')) + '</span>');
+    meta.push('<span>' + escapeHtml(formatTs(ts, true)) + '</span>');
+    if (hit && hit.count > 1) meta.push('<span>' + hit.count + ' ' + escapeHtml(_T('chat.search.hits')) + '</span>');
+    else if (!hit && s.message_count) meta.push('<span>' + s.message_count + ' ' + escapeHtml(_T('chat.item.messages')) + '</span>');
+    if (s.source && s.source !== 'cli') meta.push('<span class="badge ch-' + escapeAttr(sessionChannel(s)) + '">' + escapeHtml(s.source) + '</span>');
+    var act = function (name, icon, label) {
+        return '<button type="button" class="chat-item-act" data-act="' + name + '" title="' + escapeAttr(label) + '" aria-label="' + escapeAttr(label) + '">' + icon + '</button>';
+    };
+    var preview = hit ? markWords(hpPlain(hit.snippet), q) : s.title && s.preview ? escapeHtml(hpPlain(s.preview)) : '';
+    return '<div class="chat-list-item' + (s.id === state.sessionId && !hit ? ' active' : '') + '" tabindex="0" data-sid="' + escapeAttr(s.id) + '"' +
+        (hit ? ' data-mid="' + (+hit.message_id) + '"' : '') + ' title="' + escapeAttr(sessionTitle(s)) + '">' +
+        '<span class="chat-list-title">' + escapeHtml(sessionTitle(s)) + '</span>' +
+        (preview ? '<span class="chat-list-preview' + (hit ? ' hit' : '') + '">' + preview + '</span>' : '') +
+        '<span class="chat-list-meta">' + meta.join('') + '</span>' +
+        (hit ? '' : '<span class="chat-list-actions' + (s.pinned ? ' pinned' : '') + '">' + act('pin', '📌', _T(s.pinned ? 'chat.pin.remove' : 'chat.pin.add')) +
+            act('rename', '✎', _T('chat.session.rename')) + act('delete', '×', _T('chat.session.delete')) + '</span>') + '</div>';
+}
+
+// ---------------------------------------------------------------------
+//  Suche: in allen Sessions und in der offenen Unterhaltung (v1.5.4)
+// ---------------------------------------------------------------------
+var _searchTimer = null;
+function searchText() { return document.getElementById('chat-search-input').value.trim(); }
+
+function onSearchInput() {
+    var q = searchText();
+    clearTimeout(_searchTimer);
+    renderSessionList();
+    if (q.length < 2) { state.hits = null; return; }
+    _searchTimer = setTimeout(function () {
+        var done = function (list, error) {
+            if (searchText() !== q) return;
+            state.hits = { q: q.toLowerCase(), list: list, error: error };
+            renderSessionList();
+        };
+        api('/api/chat/search?q=' + encodeURIComponent(q)).then(function (d) { done(d.hits || []); }, function (e) { done([], e.message); });
+    }, 350);
+}
+
+function clearSearch() {
+    document.getElementById('chat-search-input').value = '';
+    onSearchInput();
+}
+
+function wordsRegex(words) {
+    words = words.filter(Boolean).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    return words.length ? new RegExp('(' + words.join('|') + ')', 'gi') : null;
+}
+function markWords(text, q) {
+    var re = wordsRegex(q.split(/\s+/));
+    return String(text).split(re).map(function (part, i) { return i % 2 ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part); }).join('');
+}
+
+function jumpToMessage(mid, words) {
+    var el = document.getElementById('chat-messages');
+    var show = function () {
+        openFind(words);
+        var target = el.querySelector('[data-mid="' + mid + '"]');
+        if (!target) return;
+        // Die Treffer dieser Nachricht zuerst
+        var own = _find.marks.map(function (m) { return target.contains(m); }).indexOf(true);
+        if (own >= 0) stepFind(0, own); else target.scrollIntoView({ block: 'center' });
+    };
+    // scrollToBottom() vom Laden springt noch einmal nach, erst danach zur Stelle
+    setTimeout(function () {
+        if (state.truncated && state.msgLimit < MSG_MAX && !el.querySelector('[data-mid="' + mid + '"]')) loadOlder().then(show);
+        else show();
+    }, 550);
+}
+
+var _find = { open: false, marks: [], i: -1 };
+function openFind(text) {
+    if (!state.sessionId) return;
+    var input = document.getElementById('chat-find-input');
+    document.getElementById('chat-find').classList.remove('hidden');
+    _find.open = true;
+    if (typeof text === 'string') input.value = text;
+    else { input.focus(); input.select(); }
+    markFound();
+    if (_find.marks.length) stepFind(0, _find.marks.length - 1);
+}
+
+function closeFind() {
+    if (!_find.open) return;
+    _find.open = false;
+    document.getElementById('chat-find').classList.add('hidden');
+    unmark();
+}
+
+function unmark() {
+    _find.marks.forEach(function (m) {
+        var p = m.parentNode;
+        if (!p) return;
+        p.replaceChild(document.createTextNode(m.textContent), m);
+        p.normalize();
+    });
+    _find.marks = [];
+}
+
+function markFound() {
+    unmark();
+    var root = document.getElementById('chat-messages'), q = document.getElementById('chat-find-input').value.trim();
+    var run = function (re) {
+        var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+        while ((n = walk.nextNode())) {
+            if (n.parentNode.closest('.message-bubble, .turn-steps, .steer-line') && !n.parentNode.closest('button') && n.nodeValue.search(re) >= 0) nodes.push(n);
+        }
+        nodes.forEach(function (node) {
+            var frag = document.createDocumentFragment();
+            node.nodeValue.split(re).forEach(function (part, i) {
+                if (i % 2) {
+                    var m = document.createElement('mark');
+                    m.textContent = part;
+                    _find.marks.push(m);
+                    frag.appendChild(m);
+                } else if (part) frag.appendChild(document.createTextNode(part));
+            });
+            node.parentNode.replaceChild(frag, node);
+        });
+    };
+    if (q) {
+        run(wordsRegex([q]));
+        if (!_find.marks.length && /\s/.test(q)) run(wordsRegex(q.split(/\s+/)));
+    }
+    _find.i = Math.min(_find.i, _find.marks.length - 1);
+    showFindCount();
+}
+
+function showFindCount() {
+    var n = _find.marks.length, q = document.getElementById('chat-find-input').value.trim();
+    document.getElementById('chat-find-count').textContent = !q ? '' : n ? (_find.i + 1) + ' / ' + n : _T('chat.search.none');
+}
+
+function stepFind(dir, to) {
+    var n = _find.marks.length;
+    if (!n) return;
+    if (_find.marks[_find.i]) _find.marks[_find.i].classList.remove('now');
+    _find.i = to === undefined ? (_find.i + dir + n) % n : to;
+    var m = _find.marks[_find.i];
+    m.classList.add('now');
+    for (var d = m.parentNode; d && d.id !== 'chat-messages'; d = d.parentNode) if (d.tagName === 'DETAILS') d.open = true;
+    m.scrollIntoView({ block: 'center' });
+    showFindCount();
 }
 
 function findSession(sid) {
@@ -1488,16 +1748,22 @@ function updateHeader() {
     var titleEl = document.getElementById('chat-area-title');
     var metaEl = document.getElementById('chat-session-meta');
     var s = state.sessionMeta || findSession(state.sessionId);
-    ['chat-rename-btn', 'chat-delete-btn', 'chat-copyid-btn'].forEach(function (id) {
+    ['chat-find-btn', 'chat-pin-btn', 'chat-menu-wrap'].forEach(function (id) {
         document.getElementById(id).classList.toggle('hidden', !state.sessionId);
     });
+    var pinned = !!(findSession(state.sessionId) || {}).pinned, pin = document.getElementById('chat-pin-btn');
+    pin.classList.toggle('on', pinned);
+    pin.title = _T(pinned ? 'chat.pin.remove' : 'chat.pin.add');
+    pin.setAttribute('aria-label', pin.title);
+    pin.setAttribute('aria-pressed', String(pinned));
+    document.getElementById('chat-menu-pin').textContent = pin.title;
     if (!state.sessionId) {
         titleEl.textContent = state.pendingTitle ? state.pendingTitle
-            : (state.pendingText ? 'Neue Session' : _T('chat.title') + ' · ' + AGENT_NAME);
+            : (state.pendingText ? _T('chat.session.fresh') : _T('chat.title') + ' · ' + AGENT_NAME);
         metaEl.textContent = state.sharedRoot ? '📂 ' + state.sharedRoot : '';
         return;
     }
-    titleEl.textContent = s ? sessionTitle(s) : state.sessionId;
+    titleEl.textContent = s && (s.title || s.preview) ? sessionTitle(s) : _T('chat.session.fresh');
     var parts = [];
     if (s && s.cwd) parts.push('📂 ' + s.cwd);
     metaEl.textContent = parts.join(' · ');
@@ -1506,6 +1772,8 @@ function updateHeader() {
 
 function showEmptyState() {
     leaveDraft();
+    closeFind();
+    state.msgLimit = MSG_START;
     state.sessionId = null;
     state.pendingSettings = {};
     state.pendingTitle = '';
@@ -1526,17 +1794,21 @@ function showEmptyState() {
 
 function newSession() {
     if (state.job && state.job.status === 'running' && !state.job.session_id) {
-        if (!confirm('Die neue Session läuft noch. Trotzdem eine weitere starten?')) return;
+        if (!confirm(_T('chat.session.still_running'))) return;
     }
     detachJob();
     showEmptyState();
+    if (isMobileView()) closeSideColumns();
     document.getElementById('chat-textarea').focus();
 }
 
 function selectSession(sid) {
     var switched = state.sessionId !== sid;
+    delete state.unread[sid];
     if (switched) {
         detachJob();
+        closeFind();
+        state.msgLimit = MSG_START;
         state.localNotes = [];
         state.pendingText = null;
         leaveDraft();
@@ -1556,6 +1828,7 @@ function selectSession(sid) {
 // den neueren Stand nie überschreiben, sonst verschwindet die fertige Antwort
 // wieder, bis die nächste Nachricht den Verlauf neu lädt (v1.5.0).
 var _loadNo = 0, _loadShown = 0;
+var MSG_START = 400, MSG_MAX = 3000;     // so viele Beiträge zeigt der Verlauf zuerst bzw. höchstens
 
 // Liefert false, wenn der Verlauf nicht geladen werden konnte.
 function loadMessages(silent) {
@@ -1563,14 +1836,14 @@ function loadMessages(silent) {
     if (!sid) return Promise.resolve(true);
     var no = ++_loadNo;
     var el = document.getElementById('chat-messages');
-    if (!silent) el.innerHTML = '<div class="chat-files-empty">Lade Verlauf …</div>';
-    return api('/api/chat/sessions/' + encodeURIComponent(sid) + '/messages')
+    if (!silent) el.innerHTML = '<div class="chat-files-empty">' + escapeHtml(_T('kanban.loading')) + '</div>';
+    return api('/api/chat/sessions/' + encodeURIComponent(sid) + '/messages?limit=' + state.msgLimit)
         .then(function (d) {
             if (state.sessionId !== sid || no < _loadShown) return true;
             _loadShown = no;
             var stamp = function () {
                 var l = state.messages[state.messages.length - 1];
-                return state.messages.length + ':' + (l ? l.id : '') + ':' + state.localNotes.length;
+                return state.truncated + ':' + state.messages.length + ':' + (l ? l.id : '') + ':' + state.localNotes.length;
             };
             var before = stamp();
             state.messages = d.messages || [];
@@ -1623,7 +1896,7 @@ function renameSession(sid) {
 
 function deleteSession(sid) {
     var s = findSession(sid) || { id: sid };
-    if (!confirm('Session „' + sessionTitle(s) + '“ in Hermes endgültig löschen?\n\nDer Verlauf ist danach auch in der Hermes-CLI und Desktop-App weg.')) return;
+    if (!confirm(_T('chat.session.delete_confirm') + '\n\n' + sessionTitle(s))) return;
     postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/delete', {})
         .then(function () {
             state.queue = state.queue.filter(function (q) { return q.sid !== sid; });
@@ -1633,12 +1906,42 @@ function deleteSession(sid) {
         .catch(function (e) { alert('Löschen fehlgeschlagen: ' + e.message); });
 }
 
-function renameCurrentSession() { if (state.sessionId) renameSession(state.sessionId); }
-function deleteCurrentSession() { if (state.sessionId) deleteSession(state.sessionId); }
+function exportSession() {
+    download('/api/chat/sessions/' + encodeURIComponent(state.sessionId) + '/export');
+}
+
+// Kein window.open: das macht in der Desktop-App nichts
+function download(path) {
+    var a = document.createElement('a');
+    a.href = hpPath(path);
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+}
+
+function togglePin(sid) {
+    var s = findSession(sid), want = !(s && s.pinned);
+    function show(v) { if (s) s.pinned = v; renderSessionList(); updateHeader(); }
+    show(want);
+    postJson('/api/chat/sessions/' + encodeURIComponent(sid) + '/pin', { pinned: want })
+        .catch(function (e) { show(!want); alert(e.message); });
+}
+
+function toggleSessionMenu(open) {
+    var menu = document.getElementById('chat-menu');
+    if (open === undefined) open = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !open);
+    document.getElementById('chat-menu-btn').setAttribute('aria-expanded', String(open));
+}
+document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#chat-menu-btn')) toggleSessionMenu(false);
+});
+
 function copySessionResume() {
     if (!state.sessionId) return;
     copyText('hermes --resume ' + state.sessionId);
-    flashStatus('Befehl kopiert: hermes --resume ' + state.sessionId);
+    flashStatus(_T('chat.menu.resume_done') + ' hermes --resume ' + state.sessionId);
 }
 
 // ---------------------------------------------------------------------
@@ -1652,7 +1955,13 @@ function renderMessages(forceScroll) {
     el.classList.toggle('no-anim', !forceScroll);
     el.innerHTML = '';
     if (state.truncated) {
-        el.insertAdjacentHTML('beforeend', '<div class="chat-truncated">… ältere Nachrichten ausgeblendet</div>');
+        var old = document.createElement('button');
+        old.type = 'button';
+        old.className = 'chat-truncated';
+        old.textContent = _T(state.msgLimit < MSG_MAX ? 'chat.older.load' : 'chat.older.max');
+        old.disabled = state.msgLimit >= MSG_MAX;
+        old.onclick = function () { old.disabled = true; loadOlder(); };
+        el.appendChild(old);
     }
     // Ein Turn sind alle Beiträge von Hermes zwischen zwei Nachrichten von dir
     var turn = [], turnStart = 0;
@@ -1665,7 +1974,7 @@ function renderMessages(forceScroll) {
         turn = [];
     }
     // Hinweise des Portals stehen dort, wo sie entstanden sind
-    var notes = state.localNotes.slice();
+    var notes = state.localNotes.filter(function (n) { return !n.steer; });
     function flushNotes(ts) {
         while (notes.length && (ts === undefined || notes[0].ts < ts)) {
             flushTurn();
@@ -1674,13 +1983,13 @@ function renderMessages(forceScroll) {
             el.appendChild(b);
         }
     }
-    state.messages.forEach(function (m) {
+    withSteers(state.messages).forEach(function (m) {
         if (m.role === 'user') {
             flushNotes(m.timestamp || 0);
             flushTurn();
-            el.appendChild(renderBubble('user', m.content, m.timestamp));
+            el.appendChild(renderBubble('user', m.content, m.timestamp, '', m.id));
             turnStart = m.timestamp || 0;
-        } else if (m.role === 'assistant' || m.role === 'tool') {
+        } else if (m.role === 'assistant' || m.role === 'tool' || m.role === 'steer') {
             turn.push(m);
         }
     });
@@ -1695,42 +2004,94 @@ function renderMessages(forceScroll) {
         el.innerHTML = '<div style="text-align:center;color:var(--text-dim);padding:40px;font-size:0.9rem;">' +
             escapeHtml(_T('chat.empty')) + '</div>';
     }
+    // Unter der letzten Antwort: noch einmal versuchen
+    var lastMsg = state.messages[state.messages.length - 1], bots = el.querySelectorAll('.message.bot:not(.local)');
+    if (bots.length && !jobRunningHere() && !state.sending && !state.pendingText && lastMsg && lastMsg.role !== 'user') {
+        var last = bots[bots.length - 1];
+        last.classList.add('last');
+        messageAction(last.querySelector('.message-time'), '↻', 'chat.msg.retry', function () { runSlashCommand('/retry'); });
+    }
     if (forceScroll || nearBottom) scrollToBottom();
     updateScrollFab();
+    if (_find.open) markFound();
 }
 
-function renderBubble(role, text, ts, reasoning) {
+// Mehr Verlauf laden, ohne dass die Stelle springt, an der du gerade liest
+function loadOlder() {
+    var el = document.getElementById('chat-messages'), rest = el.scrollHeight - el.scrollTop;
+    state.msgLimit = MSG_MAX;
+    return loadMessages(true).then(function () { el.scrollTop = el.scrollHeight - rest; });
+}
+
+function renderBubble(role, text, ts, reasoning, id) {
     var wrap = document.createElement('div');
     wrap.className = 'message ' + role;
+    if (id) wrap.dataset.mid = id;
     var bubble = document.createElement('div');
     bubble.className = 'message-bubble md';
-    var html = '';
-    if (reasoning) {
-        html += '<details class="reasoning-block"><summary>💭 Gedankengang</summary><pre>' +
-            escapeHtml(reasoning) + '</pre></details>';
-    }
-    html += renderMarkdown(text || '');
-    bubble.innerHTML = html;
-    if (role === 'bot' && text) {
-        var cb = document.createElement('button');
-        cb.className = 'copy-btn';
-        cb.textContent = '⧉';
-        cb.title = 'Antwort kopieren';
-        cb.onclick = function (ev) { ev.stopPropagation(); copyText(text); cb.textContent = '✓'; setTimeout(function () { cb.textContent = '⧉'; }, 1200); };
-        bubble.appendChild(cb);
-    }
+    bubble.innerHTML = (reasoning ? '<details class="reasoning-block"><summary>💭 ' + escapeHtml(_T('chat.live.reasoning')) + '</summary><pre>' +
+        escapeHtml(reasoning) + '</pre></details>' : '') + renderMarkdown(text || '');
     wireBubble(bubble);
-    var avatar = '<div class="message-avatar">' + (role === 'user' ? '👤' : '🤖') + '</div>';
-    wrap.innerHTML = avatar;
+    wrap.innerHTML = '<div class="message-avatar">' + (role === 'user' ? '👤' : '🤖') + '</div>';
     var col = document.createElement('div');
-    col.style.minWidth = '0';
+    col.className = 'message-col';
     col.appendChild(bubble);
-    var time = document.createElement('div');
-    time.className = 'message-time';
-    time.textContent = formatTs(ts);
-    col.appendChild(time);
+    var foot = document.createElement('div');
+    foot.className = 'message-time';
+    foot.appendChild(document.createElement('span')).textContent = formatTs(ts);
+    if (text) {
+        messageAction(foot, '⧉', 'chat.msg.copy', function (b) {
+            copyText(text);
+            b.textContent = '✓';
+            setTimeout(function () { b.textContent = '⧉'; }, 1200);
+        });
+        if (role === 'user') messageAction(foot, '✎', 'chat.msg.edit', function () { putInInput(text); });
+    }
+    col.appendChild(foot);
     wrap.appendChild(col);
     return wrap;
+}
+
+function messageAction(foot, icon, key, fn) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'msg-act';
+    b.textContent = icon;
+    b.title = _T(key);
+    b.setAttribute('aria-label', b.title);
+    b.onclick = function () { fn(b); };
+    foot.appendChild(b);
+}
+
+// Text ins Eingabefeld holen, ohne einen angefangenen Entwurf zu verlieren
+function putInInput(text) {
+    var ta = document.getElementById('chat-textarea');
+    ta.value = text + (ta.value.trim() ? '\n\n' + ta.value : '');
+    autoResize(ta);
+    saveDraft();
+    ta.focus();
+}
+
+// Hinweis, den der Nutzer in die laufende Antwort gegeben hat
+function renderSteer(text) {
+    var e = document.createElement('div');
+    e.className = 'steer-line';
+    e.textContent = '↪ ' + _T('chat.steer.yours') + ': ' + text;
+    return e;
+}
+
+// Manche Hermes-Versionen speichern den Hinweis nicht. Dann reiht ihn das Portal
+// dort ein, wo er gelesen wurde: spätestens vor der letzten Nachricht der Antwort.
+function withSteers(messages) {
+    var list = messages.slice();
+    state.localNotes.forEach(function (n) {
+        if (!n.steer) return;
+        var i = 0;
+        while (i < list.length && (list[i].timestamp || 0) <= n.ts) i++;
+        if (i && (i === list.length || list[i].role === 'user')) i--;
+        list.splice(i, 0, { role: 'steer', steer: n.text, timestamp: n.ts });
+    });
+    return list;
 }
 
 // Hermes arbeitet noch: Schritte einzeln zeigen, so wie sie entstehen
@@ -1741,13 +2102,14 @@ function renderOpenTurn(el, turn) {
         activity = [];
     }
     turn.forEach(function (m) {
-        if (m.role === 'tool') {
-            activity.push({ kind: 'result', name: m.tool_name || 'Ergebnis', text: m.content });
+        if (m.role === 'tool' || m.role === 'steer') {
+            if (m.role === 'tool') activity.push({ kind: 'result', name: m.tool_name || _T('chat.fold.result'), text: m.content });
+            if (m.steer) { flush(); el.appendChild(renderSteer(m.steer)); }
             return;
         }
         if ((m.content || '').trim() || m.reasoning) {
             flush();
-            el.appendChild(renderBubble('bot', m.content, m.timestamp, m.reasoning));
+            el.appendChild(renderBubble('bot', m.content, m.timestamp, m.reasoning, m.id));
         }
         (m.tool_calls || []).forEach(function (c) { activity.push({ kind: 'call', name: c.name, text: c.args }); });
     });
@@ -1760,6 +2122,8 @@ function renderFoldedTurn(el, turn, start) {
     var steps = [], bubbles = [], answer = null;
     var usesTools = turn.some(function (m) { return m.role === 'tool' || (m.tool_calls || []).length; });
     turn.forEach(function (m) {
+        if (m.steer) bubbles.push(renderSteer(m.steer));
+        if (m.role === 'steer') return;
         if (m.role === 'tool') {
             var open = steps.filter(function (s) { return s.kind === 'tool' && s.result === undefined; });
             var call = open.filter(function (s) { return m.tool_call_id && s.id === m.tool_call_id; })[0] ||
@@ -1772,7 +2136,7 @@ function renderFoldedTurn(el, turn, start) {
         var text = (m.content || '').trim();
         if (m.reasoning && usesTools) steps.push({ kind: 'reasoning', text: m.reasoning });
         if (text || (m.reasoning && !usesTools)) {
-            answer = renderBubble('bot', m.content, m.timestamp, usesTools ? '' : m.reasoning);
+            answer = renderBubble('bot', m.content, m.timestamp, usesTools ? '' : m.reasoning, m.id);
             bubbles.push(answer);
         }
         (m.tool_calls || []).forEach(function (c) {
@@ -1850,8 +2214,8 @@ function renderActivity(items) {
     calls.forEach(function (c) { if (names.indexOf(c.name) < 0) names.push(c.name); });
     var det = document.createElement('details');
     det.className = 'activity-block';
-    det.innerHTML = '<summary>⚙️ ' + (calls.length || items.length) + ' Tool-Aufruf' +
-        ((calls.length || items.length) === 1 ? '' : 'e') +
+    det.innerHTML = '<summary>⚙️ ' + (calls.length || items.length) + ' ' +
+        escapeHtml(_T((calls.length || items.length) === 1 ? 'chat.fold.call' : 'chat.fold.calls')) +
         (names.length ? ' · ' + escapeHtml(names.slice(0, 6).join(', ')) + (names.length > 6 ? ' …' : '') : '') +
         '</summary>';
     items.forEach(function (it) {
@@ -1872,89 +2236,10 @@ function renderActivity(items) {
 
 // --- Mini-Markdown (sicher: alles wird zuerst escaped) ------------------
 function renderMarkdown(src) {
-    var blocks = [];
-    src = String(src).replace(/\r\n/g, '\n');
-    src = src.replace(/```([\w.+#-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g, function (_, lang, code) {
-        blocks.push({ lang: lang, code: code.replace(/\n$/, '') });
-        return '\n@@CODEBLOCK' + (blocks.length - 1) + '@@\n';
+    return hpMarkdown(src, {
+        path: relPathForAbs,
+        image: function (rel) { return hpPath('/api/chat/shared/raw') + '?path=' + encodeURIComponent(rel); }
     });
-    var lines = src.split('\n');
-    var out = [], para = [], listType = null, inTable = false, quote = [];
-
-    function closePara() { if (para.length) { out.push('<p>' + para.map(inlineMd).join('<br>') + '</p>'); para = []; } }
-    function closeList() { if (listType) { out.push('</' + listType + '>'); listType = null; } }
-    function closeTable() { if (inTable) { out.push('</tbody></table>'); inTable = false; } }
-    function closeQuote() { if (quote.length) { out.push('<blockquote>' + quote.map(inlineMd).join('<br>') + '</blockquote>'); quote = []; } }
-    function closeAll() { closePara(); closeList(); closeTable(); closeQuote(); }
-    function cells(row) { return row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|'); }
-
-    for (var i = 0; i < lines.length; i++) {
-        var line = lines[i];
-        var cm = line.match(/^@@CODEBLOCK(\d+)@@$/);
-        if (cm) {
-            closeAll();
-            var b = blocks[+cm[1]];
-            out.push('<div class="code-wrap">' + (b.lang ? '<span class="code-lang">' + escapeHtml(b.lang) + '</span>' : '') +
-                '<button class="copy-btn" data-copy="' + (+cm[1]) + '">⧉</button><pre><code>' +
-                escapeHtml(b.code) + '</code></pre></div>');
-            continue;
-        }
-        if (/^\s*$/.test(line)) { closeAll(); continue; }
-        var h = line.match(/^(#{1,6})\s+(.*)$/);
-        if (h) { closeAll(); var lvl = Math.min(4, h[1].length); out.push('<h' + lvl + '>' + inlineMd(h[2]) + '</h' + lvl + '>'); continue; }
-        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { closeAll(); out.push('<hr>'); continue; }
-        if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1]) && !inTable) {
-            closeAll();
-            out.push('<table><thead><tr>' + cells(line).map(function (c) { return '<th>' + inlineMd(c.trim()) + '</th>'; }).join('') + '</tr></thead><tbody>');
-            inTable = true; i++;
-            continue;
-        }
-        if (inTable && /^\s*\|.*\|\s*$/.test(line)) {
-            out.push('<tr>' + cells(line).map(function (c) { return '<td>' + inlineMd(c.trim()) + '</td>'; }).join('') + '</tr>');
-            continue;
-        }
-        closeTable();
-        var q = line.match(/^\s*>\s?(.*)$/);
-        if (q) { closePara(); closeList(); quote.push(q[1]); continue; }
-        closeQuote();
-        var li = line.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
-        if (li) {
-            closePara();
-            var type = /\d/.test(li[1]) ? 'ol' : 'ul';
-            if (listType !== type) { closeList(); out.push('<' + type + '>'); listType = type; }
-            var task = li[2].match(/^\[([ xX])\]\s+(.*)$/);
-            out.push('<li>' + (task ? (task[1] === ' ' ? '☐ ' : '☑ ') + inlineMd(task[2]) : inlineMd(li[2])) + '</li>');
-            continue;
-        }
-        if (listType && /^\s{2,}\S/.test(line)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, '<br>' + inlineMd(line.trim()) + '</li>'); continue; }
-        closeList();
-        para.push(line);
-    }
-    closeAll();
-    var html = out.join('');
-    html = html.replace(/data-copy="(\d+)"/g, function (_, n) { return 'data-copy-text="' + escapeAttr(blocks[+n].code) + '"'; });
-    return html;
-}
-
-function inlineMd(text) {
-    var codes = [];
-    var s = escapeHtml(text).replace(/`([^`]+)`/g, function (_, c) {
-        codes.push(c);
-        return '@@IC' + (codes.length - 1) + '@@';
-    });
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
-    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-    s = linkFilePaths(s);
-    s = s.replace(/@@IC(\d+)@@/g, function (_, n) {
-        var c = codes[+n];
-        var rel = relPathForAbs(unescapeHtml(c));
-        if (rel !== null) return '<a class="file-link" data-path="' + escapeAttr(rel) + '"><code>' + c + '</code></a>';
-        return '<code>' + c + '</code>';
-    });
-    return s;
 }
 
 // Absolute Pfade im Arbeitsordner werden klickbar → öffnen im Editor
@@ -1967,55 +2252,12 @@ function relPathForAbs(p) {
     return null;
 }
 
-function linkFilePaths(html) {
-    var root = (state.sharedRoot || '').replace(/\/+$/, '');
-    if (!root || root === '/') return html;
-    return html.replace(/(^|[\s(>])(\/[^\s<>"'`()]+)/g, function (m, pre, path) {
-        var rel = relPathForAbs(unescapeHtml(path));
-        if (rel === null || rel === '') return m;
-        return pre + '<a class="file-link" data-path="' + escapeAttr(rel) + '">' + path + '</a>';
-    });
-}
-
 function wireBubble(bubble) {
-    bubble.querySelectorAll('.copy-btn[data-copy-text]').forEach(function (btn) {
-        btn.onclick = function (ev) {
-            ev.stopPropagation();
-            copyText(btn.getAttribute('data-copy-text'));
-            btn.textContent = '✓';
-            setTimeout(function () { btn.textContent = '⧉'; }, 1200);
-        };
-    });
+    hpWireCopy(bubble);
     bubble.querySelectorAll('a.file-link').forEach(function (a) {
         a.onclick = function (ev) { ev.preventDefault(); openEditorForPath(a.getAttribute('data-path')); };
-        a.title = 'Im Editor öffnen';
+        a.title = _T('chat.file.open');
     });
-}
-
-function escapeHtml(str) {
-    if (str === null || str === undefined) return '';
-    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function escapeAttr(str) { return escapeHtml(str).replace(/\n/g, '&#10;'); }
-function unescapeHtml(str) {
-    return String(str).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-}
-
-function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).catch(function () { legacyCopy(text); });
-    } else {
-        legacyCopy(text);
-    }
-}
-function legacyCopy(text) {
-    var ta = document.createElement('textarea');
-    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
-    document.body.removeChild(ta);
 }
 
 function formatTs(ts, short) {
@@ -2082,6 +2324,14 @@ var _pollTimer = null, _pollCount = 0, _elapsedTimer = null;
 function autoResize(ta) {
     ta.style.height = 'auto';
     ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
+    updateQueueButton();
+}
+
+// Neben „Stopp“ steht ein eigener Senden-Knopf, sobald etwas zu senden ist (v1.5.4).
+// Vorher brach ein Tipp auf den einzigen Knopf die laufende Antwort ab.
+function updateQueueButton() {
+    var some = document.getElementById('chat-textarea').value.trim() || pendingFiles.length;
+    document.getElementById('queue-btn').classList.toggle('hidden', !(some && (jobRunningHere() || state.sending)));
 }
 
 function handleKeyDown(e) {
@@ -2117,6 +2367,8 @@ function _setSendButtonState(stateName) {
         btn.classList.remove('stopping');
         btn.title = _T('chat.button.send');
     }
+    btn.setAttribute('aria-label', btn.title);
+    updateQueueButton();
 }
 
 function quickPrompt(text) {
@@ -2164,8 +2416,8 @@ function submitMessage(text, files) {
         var msg = text;
         if (paths.length) {
             var list = paths.map(function (p) { return '- ' + p; }).join('\n');
-            msg = (text ? text + '\n\n' : 'Bitte sieh dir diese Dateien an.\n\n') +
-                  'Angehängte Dateien (auf dem Hermes-Host):\n' + list;
+            msg = (text ? text + '\n\n' : _T('chat.attach.look') + '\n\n') +
+                  _T('chat.attach.list') + '\n' + list;
         }
         // Inzwischen in eine andere Session gewechselt: nicht dorthin schicken
         if (state.sessionId !== sid) { keepUnsent(sid, msg, []); return; }
@@ -2273,20 +2525,49 @@ function renderQueue() {
                 b.setAttribute('aria-label', label);
                 b.onclick = function () { state.queue.splice(state.queue.indexOf(q), 1); fn(); renderQueue(); };
             };
+            if (jobRunningHere() && isLiveJob(state.job) && !q.files.length) {
+                var now = row.appendChild(document.createElement('button'));
+                now.type = 'button';
+                now.className = 'chat-queue-now';
+                now.textContent = '↪ ' + _T('chat.steer.now');
+                now.title = _T('chat.steer.hint');
+                now.onclick = function () { now.disabled = true; steerNow(q); };
+            }
             button('✎', _T('chat.queue.edit'), function () {
-                var ta = document.getElementById('chat-textarea');
-                ta.value = q.text + (ta.value.trim() ? '\n\n' + ta.value : '');
+                putInInput(q.text);
                 pendingFiles = pendingFiles.concat(q.files);
                 renderFilePreviews();
-                autoResize(ta);
-                saveDraft();
-                ta.focus();
             });
             button('✕', _T('chat.queue.remove'), function () { /* nur entfernen */ });
             box.appendChild(row);
         });
     }
     updateScrollFab();
+}
+
+// Hermes liest den Text nach dem nächsten Arbeitsschritt, ohne die Antwort abzubrechen (v1.5.4)
+function steerNow(q) {
+    var at = state.queue.indexOf(q);
+    if (at < 0 || !jobRunningHere()) { renderQueue(); return; }
+    state.queue.splice(at, 1);      // sonst schickt das Ende der Antwort ihn ein zweites Mal
+    postJson('/api/chat/jobs/' + state.job.job_id + '/steer', { text: q.text }).then(renderQueue, function (e) {
+        state.queue.unshift(q);
+        renderQueue();
+        flashStatus('⚠️ ' + e.message);
+        flushQueue();               // Antwort inzwischen fertig? Dann ganz normal senden
+    });
+    renderQueue();
+}
+
+// Was Hermes nicht mehr gelesen hat, geht als normale Nachricht hinterher
+function settleSteers(sid, job) {
+    var stored = state.messages.map(function (m) { return m.steer || ''; }).join('\n');
+    (job.steers || []).slice().reverse().forEach(function (s) {
+        if (!s.read) state.queue.unshift({ sid: sid, text: s.text, files: [], hold: job.status !== 'done' });
+        else if (stored.indexOf(s.text) < 0) state.localNotes.push({ text: s.text, ts: s.at, steer: true });
+    });
+    state.localNotes.sort(function (a, b) { return a.ts - b.ts; });
+    renderQueue();
 }
 
 // ↑/↓ im leeren Eingabefeld holt frühere Nachrichten dieser Session zurück
@@ -2439,7 +2720,10 @@ function applyLive(live) {
 }
 
 function renderLiveSegment(node, seg) {
-    if (seg.kind === 'text' || seg.kind === 'note') {
+    if (seg.kind === 'steer') {
+        node.className = 'live-seg steer-line';
+        node.textContent = '↪ ' + _T('chat.steer.yours') + ': ' + seg.text;
+    } else if (seg.kind === 'text' || seg.kind === 'note') {
         node.className = 'live-seg';
         node.innerHTML = renderMarkdown(seg.text.trim());
         wireBubble(node);
@@ -2586,7 +2870,7 @@ function updateTyping() {
     var ta = document.getElementById('chat-textarea');
     if (running && !ta.dataset.idle) {
         ta.dataset.idle = ta.placeholder;
-        ta.placeholder = _T('chat.queue.placeholder');
+        ta.placeholder = _T('chat.queue.placeholder').split(isMobileView() ? '. ' : '\n')[0];
     } else if (!running && ta.dataset.idle) {
         ta.placeholder = ta.dataset.idle;
         delete ta.dataset.idle;
@@ -2705,11 +2989,14 @@ function finishJob(j) {
     var message = (state.job && state.job.message) || j.message || '';
     if (state.job) state.lastJobId = state.job.job_id;
     state.job = null;
+    if (j.context && sid) state.context = { sid: sid, used: j.context.used, max: j.context.max };
+    if (document.hidden) document.title = (j.status === 'done' ? '✅ ' : '⚠️ ') + PAGE_TITLE;
     updateTyping();
     var wasLive = !!state.live, partial = liveText();
     var after = function (loaded) {
         if (state.sessionId !== sid) return;    // inzwischen gewechselt
         dropLive();
+        settleSteers(sid, j);
         if (loaded === false && message && !lastUserMessageMatches(message)) {
             // Verlauf gerade nicht erreichbar: eigene Nachricht trotzdem stehen lassen
             state.messages.push({ role: 'user', content: message, timestamp: Date.now() / 1000 - (j.elapsed || 0) });
@@ -2722,7 +3009,7 @@ function finishJob(j) {
         if (j.status === 'error') {
             addLocalNote(j.error || '⚠️ Unbekannter Fehler');
         } else if (j.status === 'stopped') {
-            addLocalNote('⏹ Antwort abgebrochen.');
+            addLocalNote('⏹ ' + _T('chat.live.stopped'));
         } else if (j.reply && !lastAssistantMatches(j.reply)) {
             // Fallback: Hermes hat geantwortet, aber state.db zeigt es (noch) nicht
             addLocalNote(j.reply, true);
@@ -2836,6 +3123,7 @@ function loadModelInfo() {
     return api(url).then(function (d) {
         if (state.sessionId !== sid) return;
         state.modelInfo = d;
+        state.modelInfo.sid = sid;
         renderModelChip();
     }).catch(function () { renderModelChip(); });
 }
@@ -2846,6 +3134,7 @@ function renderModelChip() {
     var scopeEl = document.getElementById('model-chip-scope');
     var chip = document.getElementById('model-chip');
     renderYolo();
+    renderContext();
     if (!nameEl) return;
     nameEl.textContent = eff.model ? shortModel(eff.model) : 'Modell?';
     var tags = [];
@@ -2857,6 +3146,19 @@ function renderModelChip() {
         (eff.scope === 'session' ? '\nNur für diese Session gewählt' : '\nStandardmodell aus Hermes config.yaml') +
         (level ? '\nDenkstufe: ' + reasoningName(level) + (eff.reasoning ? ' (nur diese Session)' : ' (Standard)') : '') +
         '\nKlicken zum Wechseln (/model)';
+}
+
+// Wie voll ist das Gedächtnis dieser Unterhaltung? Hermes meldet das nach jeder Live-Antwort.
+function renderContext() {
+    var chip = document.getElementById('context-chip'), sid = state.sessionId;
+    var c = state.context && state.context.sid === sid ? state.context : (state.modelInfo || {}).sid === sid && sid ? (state.modelInfo.session || {}).context : null;
+    chip.classList.toggle('hidden', !(c && c.max));
+    if (!c || !c.max) return;
+    var pct = Math.min(100, Math.round(c.used / c.max * 100));
+    chip.style.setProperty('--pct', pct + '%');
+    chip.classList.toggle('full', pct >= 80);
+    document.getElementById('context-chip-text').textContent = pct + ' %';
+    chip.title = _T('chat.context.title').replace('%used%', fmtTok(c.used)).replace('%max%', fmtTok(c.max));
 }
 
 // ---- Yolo-Modus (v1.4.8) ----
@@ -2988,7 +3290,7 @@ function loadModelList(refresh) {
             document.getElementById('model-current').appendChild(hint);
         }
         var sel = document.getElementById('model-custom-provider');
-        sel.innerHTML = '<option value="">Provider: automatisch</option>' + _modelList.map(function (p) {
+        sel.innerHTML = '<option value="">' + escapeHtml(_T('chat.model.provider_auto')) + '</option>' + _modelList.map(function (p) {
             return '<option value="' + escapeAttr(p.slug) + '">' + escapeHtml(p.name || p.slug) + '</option>';
         }).join('');
         renderModelList();
@@ -3207,7 +3509,7 @@ function runSlashCommand(text) {
     switch (c.cmd) {
     case '/new':
         if (jobRunningHere() && !state.job.session_id) {
-            if (!confirm('Die neue Session läuft noch. Trotzdem eine weitere starten?')) return;
+            if (!confirm(_T('chat.session.still_running'))) return;
         }
         detachJob();
         showEmptyState();
@@ -3215,7 +3517,7 @@ function runSlashCommand(text) {
         document.getElementById('chat-textarea').focus();
         return;
     case '/title':
-        if (!arg) { if (state.sessionId) renameCurrentSession(); else addLocalNote('Nutzung: `/title Mein Titel`'); return; }
+        if (!arg) { if (state.sessionId) renameSession(state.sessionId); else addLocalNote('Nutzung: `/title Mein Titel`'); return; }
         if (!state.sessionId) {
             state.pendingTitle = arg.slice(0, 100);
             updateHeader();
@@ -3346,7 +3648,8 @@ function runSlashCommand(text) {
                     ((x.aliases || []).length ? ' (auch ' + x.aliases.map(function (a) { return '`' + a + '`'; }).join(', ') + ')' : '') + ' |';
             }).join('\n') +
             '\n\n`/model` ohne Zusatz gilt wie in Telegram nur für diese Session, mit `--global` wird es der Standard. ' +
-            'Mit `//text` schickst du Text, der mit „/“ beginnt, unverändert an Hermes.');
+            'Mit `//text` schickst du Text, der mit „/“ beginnt, unverändert an Hermes.\n\n' +
+            _T('chat.help.keys'));
         return;
     }
 }
@@ -3360,7 +3663,23 @@ function handleFileSelect(e) {
     e.target.value = '';
 }
 
+// Bildschirmfoto oder Datei aus der Zwischenablage anhängen (v1.5.4). Office kopiert
+// Text und ein Bild davon; dann ist der Text gemeint.
+function pasteFiles(e) {
+    var data = e.clipboardData, files = data ? Array.from(data.files || []) : [];
+    if (!files.length || data.getData('text/plain')) return;
+    e.preventDefault();
+    var d = new Date(), stamp = [d.getHours(), d.getMinutes(), d.getSeconds()].map(function (n) { return (n < 10 ? '0' : '') + n; }).join('');
+    pendingFiles = pendingFiles.concat(files.map(function (f, i) {
+        // Der Browser nennt jedes eingefügte Bild image.png
+        var m = /^image\.(\w+)$/.exec(f.name);
+        return m ? new File([f], 'bild-' + stamp + (i ? '-' + i : '') + '.' + m[1], { type: f.type }) : f;
+    }));
+    renderFilePreviews();
+}
+
 function renderFilePreviews() {
+    updateQueueButton();
     var area = document.getElementById('file-preview-area');
     var list = document.getElementById('file-preview-list');
     if (pendingFiles.length === 0) { area.classList.add('hidden'); return; }
@@ -3378,6 +3697,7 @@ function removeFile(index) { pendingFiles.splice(index, 1); renderFilePreviews()
 
 function clearFiles() {
     pendingFiles = [];
+    updateQueueButton();
     var area = document.getElementById('file-preview-area');
     if (area) area.classList.add('hidden');
 }
@@ -3808,7 +4128,7 @@ function treeActions(entry) {
         ev.stopPropagation();
         var act = ev.target.getAttribute('data-act');
         if (act === 'insert') insertPathIntoChat(entry.path);
-        if (act === 'download') window.open(hpPath('/api/chat/shared/raw?download=1&path=' + encodeURIComponent(entry.path)));
+        if (act === 'download') download('/api/chat/shared/raw?download=1&path=' + encodeURIComponent(entry.path));
         if (act === 'rename') treeRename(entry);
         if (act === 'delete') treeDelete(entry);
     });
@@ -4212,6 +4532,7 @@ function toggleSessionSidebar() {
     var sb = document.getElementById('chat-sidebar');
     sb.classList.toggle('collapsed');
     document.getElementById('chat-sidebar-toggle').textContent = sb.classList.contains('collapsed') ? '›' : '‹';
+    updateShade();
     if (MONACO_EDITOR) MONACO_EDITOR.layout();
 }
 
@@ -4219,7 +4540,18 @@ function toggleFilesCol() {
     var col = document.getElementById('chat-files-col');
     col.classList.toggle('collapsed');
     document.getElementById('chat-files-toggle-btn').textContent = col.classList.contains('collapsed') ? '‹' : '›';
+    updateShade();
     if (MONACO_EDITOR) MONACO_EDITOR.layout();
+}
+
+// Handy: neben eine offene Leiste tippen schließt sie
+function sideOpen(id) { return !document.getElementById(id).classList.contains('collapsed'); }
+function updateShade() {
+    document.getElementById('chat-shade').classList.toggle('open', sideOpen('chat-sidebar') || sideOpen('chat-files-col'));
+}
+function closeSideColumns() {
+    if (sideOpen('chat-sidebar')) toggleSessionSidebar();
+    if (sideOpen('chat-files-col')) toggleFilesCol();
 }
 
 // Session-Liste und Explorer in der Breite ziehen (v1.5.0). Doppelklick stellt die

@@ -37,6 +37,23 @@
 .kb-card strong { display: block; font-size: 0.92rem; overflow-wrap: anywhere; }
 .kb-card small { color: var(--text-secondary); font-size: 0.78rem; overflow-wrap: anywhere; }
 .kb-tag { background: rgba(99,102,241,0.15); color: var(--accent, #5cc8ff); padding: 1px 8px; border-radius: 999px; font-size: 0.76rem; }
+.kb-item { position: relative; }
+.kb-item.deletable .kb-card { padding-right: 34px; }
+.kb-del {
+    position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 0;
+    background: none; color: var(--text-secondary); font: inherit; font-size: 0.85rem; cursor: pointer; opacity: 0.6;
+}
+.kb-del:hover, .kb-del:focus-visible { opacity: 1; color: #ef4444; background: rgba(239,68,68,0.12); }
+.kb-col-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+.kb-link { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 0.8rem; color: var(--accent, #5cc8ff); cursor: pointer; }
+.kb-link:hover { text-decoration: underline; }
+.kb-more { display: block; width: 100%; text-align: center; }
+.kb-check { font-size: 0.85rem; color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.kb-clear { position: absolute; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100% - 32px)); box-sizing: border-box;
+    background: var(--bg-secondary); border: 1px solid var(--border-color, #2a2e38); border-radius: 12px; padding: 18px; display: grid; gap: 10px; }
+.kb-clear h2 { margin: 0; font-size: 1.1rem; }
+.kb-clear p { margin: 0; font-size: 0.88rem; color: var(--text-secondary); }
+.kb-danger { border-color: rgba(239,68,68,0.6) !important; color: #ef4444 !important; }
 .kb-empty { color: var(--text-secondary); font-size: 0.82rem; text-align: center; padding: 10px 0; }
 .kb-msg { padding: 1rem; border-radius: 8px; border: 1px dashed var(--border-color, #2a2e38); color: var(--text-secondary); margin-bottom: 1rem; }
 .kb-msg[hidden] { display: none; }
@@ -49,6 +66,17 @@
 .kb-panel h2 { margin: 0 0 6px; font-size: 1.15rem; overflow-wrap: anywhere; }
 .kb-panel h3 { margin: 18px 0 6px; font-size: 0.92rem; color: var(--text-secondary); }
 .kb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; background: var(--bg-primary); padding: 10px; border-radius: 6px; }
+.kb-md { white-space: normal; line-height: 1.55; }
+.kb-md > :first-child { margin-top: 0; }
+.kb-md > :last-child { margin-bottom: 0; }
+.kb-md h1, .kb-md h2, .kb-md h3, .kb-md h4 { font-size: 0.98rem; margin: 12px 0 4px; color: var(--text-primary); }
+.kb-md p { margin: 0 0 8px; }
+.kb-md ul, .kb-md ol { margin: 4px 0 8px 20px; padding: 0; }
+.kb-md table { display: block; overflow-x: auto; }
+.kb-md .code-wrap { position: relative; margin: 8px 0; }
+.kb-md pre { margin: 0; padding: 10px; border-radius: 6px; overflow-x: auto; background: var(--bg-secondary); font-size: 0.82rem; }
+.kb-md .code-lang { display: none; }
+.kb-md .copy-btn { position: absolute; top: 5px; right: 5px; border: 0; border-radius: 6px; padding: 2px 8px; cursor: pointer; background: var(--bg-tertiary); color: var(--text-secondary); }
 .kb-panel pre.kb-text { max-height: 320px; overflow: auto; font-size: 0.78rem; }
 .kb-hint { display: block; margin-top: 6px; font-size: 0.78rem; color: var(--warning-color, #f59e0b); overflow-wrap: anywhere; }
 .kb-panel .kb-hint { font-size: 0.88rem; margin: 12px 0; padding: 10px; border: 1px solid currentColor; border-radius: 6px; }
@@ -71,6 +99,7 @@
         <button class="btn btn-primary" id="kb-new">➕ {{ t('kanban.new_task') }}</button>
         <button class="btn btn-secondary" id="kb-new-board">🗂️ {{ t('kanban.new_board') }}</button>
         <button class="btn btn-secondary" id="kb-reload">🔄 {{ t('kanban.refresh') }}</button>
+        <label class="kb-check"><input type="checkbox" id="kb-archived"> {{ t('kanban.show_archive') }}</label>
     </div>
 
     <form class="kb-form" id="kb-form" hidden>
@@ -105,16 +134,21 @@
     <div class="kb-shade" id="kb-shade">
         <div class="kb-panel" id="kb-panel" role="dialog" aria-modal="true" tabindex="-1"></div>
     </div>
+    <div class="kb-shade" id="kb-clear-shade">
+        <div class="kb-clear" id="kb-clear" role="dialog" aria-modal="true" tabindex="-1"></div>
+    </div>
 </div>
 {% endblock %}
 
 {% block extra_body %}
+<script src="{{ url_for('static', filename='portal/markdown.js') }}?v={{ portal_asset_version }}"></script>
 <script>
 (function () {
     var T = window.t, $ = function (id) { return document.getElementById(id); };
     var data = null, board = '', openTask = null, busy = false, lastFull = 0;
     // Diese Spalten sind immer da, die übrigen nur, wenn etwas darin liegt
     var ALWAYS = ['triage', 'ready', 'running', 'blocked', 'done'];
+    var DONE_SHOWN = 10, showAllDone = {}, archived = false;    // lange Spalten kürzen (v1.5.4)
     try { board = localStorage.getItem('hp_kanban_board') || ''; } catch (e) { /* privat */ }
 
     function el(tag, cls, text) {
@@ -133,6 +167,9 @@
         });
     }
     function q() { return '?board=' + encodeURIComponent(board); }
+    function md(text) { var e = el('div', 'kb-text kb-md'); e.innerHTML = window.hpMarkdown(text); window.hpWireCopy(e); return e; }
+    // Auf der Karte ist kein Platz für Formatierung: nur der reine Text
+    function fill(key, n) { return T(key).replace('%n%', n); }
     function when(ts) { return ts ? new Date(ts * 1000).toLocaleString(window.HP_LANG, { dateStyle: 'short', timeStyle: 'short' }) : ''; }
     function statusName(st) { var k = 'kanban.status.' + st, s = T(k); return s === k ? st : s; }
     function hint(h, full) {
@@ -142,14 +179,17 @@
     }
     function message(text) { $('kb-msg').hidden = !text; $('kb-msg').textContent = text || ''; }
 
+    var again = false;
     function load(force) {
-        if (busy) return Promise.resolve();
+        if (busy) { again = again || !!force; return Promise.resolve(); }   // nichts verschlucken, danach noch einmal
         busy = true;
+        var withArchive = archived;
         var full = force || !data || Date.now() - lastFull > 60000;
         var url = '/api/kanban' + q();
         if (!full) url += '&sig=' + encodeURIComponent(data.sig) + '&db=' + encodeURIComponent(data.db_path);
+        if (withArchive) url += '&archived=1';
         return api(url).then(function (d) {
-            if (d.unchanged) return;
+            if (d.unchanged || withArchive !== archived) return;
             lastFull = Date.now();
             data = d;
             board = d.board;
@@ -159,7 +199,10 @@
         }).catch(function (e) {
             message(e.code === 'unsupported' ? T('kanban.unsupported') : '⚠️ ' + e.message);
             if (!data) $('kb-bar').hidden = true;
-        }).then(function () { busy = false; });
+        }).then(function () {
+            busy = false;
+            if (again) { again = false; return load(true); }
+        });
     }
 
     function render() {
@@ -175,9 +218,9 @@
         cols.innerHTML = '';
         data.statuses.forEach(function (st) {
             var tasks = data.tasks.filter(function (t) { return t.status === st; });
-            if (!tasks.length && ALWAYS.indexOf(st) < 0) return;
-            tasks.sort(st === 'done'
-                ? function (a, b) { return (b.completed_at || 0) - (a.completed_at || 0); }
+            if (!tasks.length && ALWAYS.indexOf(st) < 0 && st !== 'archived') return;
+            tasks.sort(st === 'done' || st === 'archived'
+                ? function (a, b) { return (b.completed_at || b.created_at || 0) - (a.completed_at || a.created_at || 0); }
                 : function (a, b) { return (b.priority || 0) - (a.priority || 0) || (a.created_at || 0) - (b.created_at || 0); });
             var col = el('section', 'kb-col');
             col.dataset.status = st;
@@ -185,11 +228,21 @@
             h.appendChild(el('span', '', tasks.length));
             col.appendChild(h);
             if (!tasks.length) col.appendChild(el('div', 'kb-empty', T('kanban.empty')));
-            tasks.forEach(function (t) {
+            var finished = st === 'done' || st === 'archived';
+            if (finished && tasks.length > 1) {
+                var tools = el('div', 'kb-col-tools'), tidy = el('button', 'kb-link', '🧹 ' + T('kanban.clear'));
+                tidy.type = 'button';
+                tidy.onclick = function () { askClear(st, tasks); };
+                tools.appendChild(tidy);
+                col.appendChild(tools);
+            }
+            var hidden = finished && !showAllDone[st] ? Math.max(0, tasks.length - DONE_SHOWN) : 0;
+            tasks.slice(0, tasks.length - hidden).forEach(function (t) {
+                var item = el('div', 'kb-item' + (finished ? ' deletable' : ''));
                 var c = el('button', 'kb-card');
                 c.type = 'button';
-                c.appendChild(el('strong', '', t.title));
-                if (t.preview) c.appendChild(el('small', '', t.preview));
+                c.appendChild(el('strong', '', hpPlain(t.title)));
+                if (t.preview) c.appendChild(el('small', '', hpPlain(t.preview)));
                 var foot = el('div');
                 foot.style.marginTop = '4px';
                 if (t.assignee) foot.appendChild(el('span', 'kb-tag', t.assignee));
@@ -197,11 +250,64 @@
                 c.appendChild(foot);
                 if (t.hint) c.appendChild(hint(t.hint));
                 c.onclick = function () { show(t.id); };
-                col.appendChild(c);
+                item.appendChild(c);
+                if (finished) {
+                    var x = el('button', 'kb-del', '✕');
+                    x.type = 'button';
+                    x.title = T('kanban.action.delete');
+                    x.setAttribute('aria-label', T('kanban.action.delete') + ': ' + t.title);
+                    x.onclick = function () {
+                        if (!confirm(T('kanban.delete_confirm') + '\n\n' + t.title)) return;
+                        x.disabled = true;
+                        item.style.opacity = '0.4';
+                        api('/api/kanban/tasks/' + encodeURIComponent(t.id) + '/action', { board: board, action: 'delete' })
+                            .catch(function (e) { alert(e.message); })
+                            .then(function () { item.style.opacity = ''; x.disabled = false; return load(true); });
+                    };
+                    item.appendChild(x);
+                }
+                col.appendChild(item);
             });
+            if (finished && tasks.length > DONE_SHOWN) {
+                var more = el('button', 'kb-link kb-more', hidden ? fill('kanban.show_more', hidden) : T('kanban.show_less'));
+                more.type = 'button';
+                more.onclick = function () { showAllDone[st] = !showAllDone[st]; render(); };
+                col.appendChild(more);
+            }
             cols.appendChild(col);
         });
         cols.scrollLeft = left;
+    }
+
+    // „Erledigt“ oder Archiv aufräumen: nur ältere Karten oder alle
+    function closeClear() { $('kb-clear-shade').classList.remove('open'); $('kb-clear').innerHTML = ''; }
+    function askClear(st, tasks) {
+        var box = $('kb-clear'), now = Date.now() / 1000;
+        box.innerHTML = '';
+        box.appendChild(el('h2', '', '🧹 ' + T('kanban.clear') + ': ' + statusName(st)));
+        box.appendChild(el('p', '', T('kanban.clear_text')));
+        var err = el('div', 'kb-err');
+        [30, 7, 0].forEach(function (days) {
+            var n = tasks.filter(function (t) { return !days || (t.completed_at || t.created_at || 0) < now - days * 86400; }).length;
+            var b = el('button', 'btn btn-secondary' + (days ? '' : ' kb-danger'),
+                (days ? T('kanban.clear_older').replace('%d%', days) : T('kanban.clear_all')) + ' (' + n + ')');
+            b.type = 'button';
+            b.disabled = !n;
+            b.onclick = function () {
+                box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+                b.textContent = '⏳ ' + T('kanban.clearing');
+                api('/api/kanban/clear', { board: board, status: st, older_days: days }).then(function () { closeClear(); return load(true); })
+                    .catch(function (e) { askClear(st, tasks); box.lastChild.previousSibling.textContent = '⚠️ ' + e.message; load(true); });
+            };
+            box.appendChild(b);
+        });
+        box.appendChild(err);
+        var no = el('button', 'btn btn-secondary', T('kanban.cancel'));
+        no.type = 'button';
+        no.onclick = closeClear;
+        box.appendChild(no);
+        $('kb-clear-shade').classList.add('open');
+        box.focus();
     }
 
     function fillAssignees(select, current) {
@@ -244,7 +350,7 @@
         close.style.cssFloat = 'right';
         close.onclick = closePanel;
         p.appendChild(close);
-        p.appendChild(el('h2', '', t.title));
+        p.appendChild(el('h2', '', hpPlain(t.title)));
         var meta = el('div', 'kb-row');
         meta.appendChild(el('span', 'kb-tag', statusName(t.status)));
         meta.appendChild(el('small', '', T('kanban.created') + ' ' + when(t.created_at) + (t.created_by ? ' · ' + t.created_by : '') + ' · ' + t.id));
@@ -253,15 +359,16 @@
         var err = el('div', 'kb-err');
 
         function post(path, body, btn) {
+            var label = btn.textContent;
             err.textContent = '';
             p.querySelectorAll('button,select').forEach(function (b) { if (b !== close) b.disabled = true; });
             if (body.action === 'specify') btn.textContent = '⏳ ' + T('kanban.specify_running');
             return api(url + path, Object.assign({ board: board }, body)).then(function () {
                 load(true);
-                if (body.action === 'archive') closePanel(); else if (openTask === t.id) return show(t.id);
+                if (body.action === 'archive' || body.action === 'delete') closePanel(); else if (openTask === t.id) return show(t.id);
             }).catch(function (e) {
                 p.querySelectorAll('button,select').forEach(function (b) { b.disabled = false; });
-                if (body.action) btn.textContent = T('kanban.action.' + body.action);
+                if (body.action) btn.textContent = label;
                 err.textContent = '⚠️ ' + e.message;
                 load(true);
             });
@@ -273,10 +380,10 @@
         assignRow.appendChild(sel);
         p.appendChild(assignRow);
         fillAssignees(sel, t.assignee);
-        sel.disabled = t.status === 'running';
+        sel.disabled = t.status === 'running' || t.status === 'archived';
         sel.onchange = function () { post('/assign', { assignee: sel.value }, sel); };
 
-        p.appendChild(el('div', 'kb-text', t.body || T('kanban.no_body')));
+        p.appendChild(t.body ? md(t.body) : el('div', 'kb-text', T('kanban.no_body')));
 
         if (t.actions.length) {
             var note = null;
@@ -290,9 +397,9 @@
             var row = el('div', 'kb-row');
             row.style.marginTop = '8px';
             t.actions.forEach(function (a) {
-                var b = el('button', 'btn btn-sm ' + (['archive', 'block'].indexOf(a) >= 0 ? 'btn-secondary' : 'btn-primary'), T('kanban.action.' + a));
+                var b = el('button', 'btn btn-sm ' + (a === 'delete' ? 'btn-secondary kb-danger' : ['archive', 'block'].indexOf(a) >= 0 ? 'btn-secondary' : 'btn-primary'), (a === 'delete' ? '🗑 ' : '') + T('kanban.action.' + a));
                 b.onclick = function () {
-                    if (a === 'archive' && !confirm(T('kanban.archive_confirm'))) return;
+                    if ((a === 'archive' || a === 'delete') && !confirm(T('kanban.' + a + '_confirm'))) return;
                     post('/action', { action: a, text: note ? note.value : '' }, b);
                 };
                 row.appendChild(b);
@@ -304,13 +411,13 @@
         var result = t.result || (['done', 'review'].indexOf(t.status) >= 0 ? d.summary : '');
         if (result) {
             p.appendChild(el('h3', '', T('kanban.result')));
-            p.appendChild(el('div', 'kb-text', result));
+            p.appendChild(md(result));
         }
 
         p.appendChild(el('h3', '', T('kanban.comments') + ' (' + d.comments.length + ')'));
         d.comments.forEach(function (c) {
             p.appendChild(el('small', '', c.author + ' · ' + when(c.created_at)));
-            var body = el('div', 'kb-text', c.body);
+            var body = md(c.body);
             body.style.marginBottom = '8px';
             p.appendChild(body);
         });
@@ -373,8 +480,10 @@
         try { localStorage.setItem('hp_kanban_board', board); } catch (e) { /* privat */ }
         load(true);
     };
+    $('kb-archived').onchange = function () { archived = this.checked; load(true); };
+    $('kb-clear-shade').onclick = function (ev) { if (ev.target === this) closeClear(); };
     $('kb-shade').onclick = function (ev) { if (ev.target === this) closePanel(); };
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && openTask) closePanel(); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { closeClear(); if (openTask) closePanel(); } });
     load(true);
     setInterval(function () { if (!document.hidden) load(false); }, 5000);
 })();

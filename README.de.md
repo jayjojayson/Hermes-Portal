@@ -46,16 +46,17 @@ zur Verfügung:
 - **🗂️ Kanban** — das Aufgaben-Board von Hermes: Karten anlegen, zuweisen, kommentieren und verfolgen ([mehr](#️-kanban-seite))
 - **📂 Explorer** — Datei-Browser für deinen Austausch-Ordner: Dateien, ganze Ordner (Drag & Drop) und ZIP-/TAR-Archive hochladen (werden beim Import entpackt), Ordner als ZIP herunterladen
 - **💬 Chat** — Arbeiten mit Hermes wie in der Desktop-App:
-  - 🗂️ Seitenleiste mit deinen **Hermes-Sessions** (aus `~/.hermes/state.db`), nach Tagen gruppiert, mit Suche — fortsetzen, ✎ umbenennen, 🗑 löschen
+  - 🗂️ Seitenleiste mit deinen **Hermes-Sessions** (aus `~/.hermes/state.db`), nach Tagen gruppiert — fortsetzen, 📌 anheften, ✎ umbenennen, 🗑 löschen, als Markdown speichern
+  - 🔍 **Suche in allen Nachrichten** (Strg/⌘ K) und in der offenen Unterhaltung (Strg/⌘ F)
   - 📡 **Live-Antworten:** Text und Tool-Aufrufe erscheinen, während Hermes arbeitet; Freigaben und Rückfragen beantwortest du mit einem Klick ([mehr](#-live-antworten-im-chat))
-  - ⏳ **Warteschlange:** Weiterschreiben, während Hermes arbeitet; die Nachricht wird danach gesendet. ↑/↓ holt frühere Nachrichten zurück, Entwürfe bleiben pro Session erhalten
+  - ⏳ **Warteschlange:** Weiterschreiben, während Hermes arbeitet; die Nachricht wird danach gesendet oder mit „↪ Jetzt mitgeben“ als Hinweis in die laufende Antwort gegeben. ↑/↓ holt frühere Nachrichten zurück, Entwürfe bleiben pro Session erhalten
   - ↔️ Session-Liste und Explorer in der Breite ziehbar (Doppelklick auf die Linie setzt zurück)
   - ⏹ Echter Stopp-Button (beendet den laufenden Hermes-Prozess, lokal und per SSH)
   - ⚙️ Tool-Aufrufe und 💭 Gedankengang nach der Antwort in einer aufklappbaren Zeile, Markdown-Antworten mit kopierbarem Code, anklickbare Dateipfade
   - 📝 Eingebauter Monaco-Editor mit Dateibaum: anlegen, hochladen (auch Ordner), umbenennen, löschen, herunterladen; Strg/Cmd+S, Konflikterkennung, Vorschau für Bilder/PDF/Audio/Video
-  - 📎 Anhänge landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
+  - 📎 Anhänge, auch per Einfügen aus der Zwischenablage, landen im Austauschordner auf der VM, damit Hermes sie auch im SSH-Modus lesen kann
   - 🎤 Spracheingabe (live im Browser, sonst schreibt Hermes mit; [braucht HTTPS oder localhost](#-mikrofon-im-chat)) · 📁 Server-side Folder-Picker (oder SMB-Pfad)
-  - 🧠 Zeigt das aktive Modell; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
+  - 🧠 Zeigt das aktive Modell und wie voll der Kontext ist; wechseln wie `/model` in Telegram (Auswahl mit derselben Liste, pro Session oder `--global`)
   - ⌨️ Slash-Befehle mit Vorschlägen: `/new [titel]`, `/title`, `/model`, `/reasoning`, `/status`, `/usage`, `/retry`, `/stop`, `/restart`, `/yolo`, `/version`, `/help` (`//text` schickt Text mit „/“ unverändert)
   - ↑↓ Zum Anfang oder Ende eines Chats springen; Sessions öffnen beim neuesten Beitrag
   - Optionaler **Yolo-Modus** (Schalter im Chat oder in den Settings) lässt Hermes Befehle ohne Rückfrage ausführen
@@ -189,23 +190,18 @@ DMG öffnen → `Hermes Portal.app` in den Programme-Ordner ziehen.
 **Wichtig — Erster Start (Gatekeeper-Workaround):**
 Die App ist ad-hoc-signiert, **nicht** von Apple notarisiert (das würde
 einen kostenpflichtigen Apple-Developer-Account voraussetzen). Beim
-Doppelklick erscheint daher die Meldung „Hermes Portal.app ist beschädigt".
-Workaround **vor** dem Mounten/Kopieren — Quarantine-Flag an der DMG
+Doppelklick blockiert macOS sie daher zunächst.
+Workaround **vor** dem Öffnen: Quarantine-Flag an der DMG
 entfernen:
 
 ```bash
 xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.dmg
 ```
 
-Anschließend DMG öffnen und `Hermes Portal.app` ganz normal in den
-Programme-Ordner ziehen. Falls du die DMG schon gemountet hast und die
-Meldung schon kam, geht es auch direkt am gemounteten Image:
-
-```bash
-xattr -dr com.apple.quarantine "/Volumes/Hermes Portal/Hermes Portal.app"
-```
-
-Danach in Programme ziehen, startet per Doppelklick.
+Anschließend DMG öffnen und `Hermes Portal.app` auf „Programme“ ziehen. Schon
+kopiert? Dann stattdessen *Systemeinstellungen → Datenschutz & Sicherheit →
+Dennoch öffnen*. Wer eine frühere Version per PKG installiert hat, wählt
+„Ersetzen“; die Einstellungen bleiben erhalten.
 
 </details>
 
@@ -516,6 +512,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/chat/jobs` |
 | GET | `/api/chat/jobs/<job_id>` |
 | POST | `/api/chat/jobs/<job_id>/answer` |
+| POST | `/api/chat/jobs/<job_id>/steer` |
 | POST | `/api/chat/jobs/<job_id>/stop` |
 | GET | `/api/chat/live` |
 | GET | `/api/chat/model` |
@@ -525,9 +522,12 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/chat/reasoning` |
 | POST | `/api/chat/reasoning` |
 | POST | `/api/chat/send` |
+| GET | `/api/chat/search` |
 | GET | `/api/chat/sessions` |
 | POST | `/api/chat/sessions/<session_id>/delete` |
+| GET | `/api/chat/sessions/<session_id>/export` |
 | GET | `/api/chat/sessions/<session_id>/messages` |
+| POST | `/api/chat/sessions/<session_id>/pin` |
 | POST | `/api/chat/sessions/<session_id>/rename` |
 | POST | `/api/chat/sessions/<session_id>/settings` |
 | GET | `/api/chat/shared/browse` |
@@ -548,6 +548,7 @@ curl -s http://localhost:8090/api/dashboard/status | python3 -m json.tool
 | GET | `/api/kanban` |
 | GET | `/api/kanban/assignees` |
 | POST | `/api/kanban/boards` |
+| POST | `/api/kanban/clear` |
 | POST | `/api/kanban/tasks` |
 | GET | `/api/kanban/tasks/<task_id>` |
 | POST | `/api/kanban/tasks/<task_id>/<what>` |
@@ -756,7 +757,8 @@ Zeigt das Aufgaben-Board, das Hermes selbst mitbringt (`hermes kanban`). Es ist
 unabhängig von der Seite „Aufgaben“, die weiter mit `aufgaben.md` arbeitet.
 
 - Karten und Boards anlegen, Karten zuweisen, kommentieren, anhalten, fortsetzen,
-  erledigen und archivieren
+  erledigen, archivieren und löschen
+- „Erledigt“ mit 🧹 aufräumen: alles oder nur Karten, die älter als 7 oder 30 Tage sind
 - Ergebnis, Läufe und Protokoll jeder Karte ansehen
 - Aktualisiert sich von selbst, solange die Seite sichtbar ist
 - Zeigt auf der Karte, warum sie nach einem Lauf nicht unter „Erledigt“ steht
@@ -848,7 +850,7 @@ Ton ankommt und woran es sonst liegt.
 | MCP-Test meldet „401 Unauthorized“ | Token falsch oder abgelaufen: Server bearbeiten und neuen Token eintragen. |
 | Briefing aktualisiert sich nicht | `hermes cron list` auf dem Agent prüfen. |
 | Docker-Container startet nicht | `docker compose logs` — meist Port-8090-Konflikt oder Volume-Permissions. |
-| macOS PKG: „Beschädigt, kann nicht geöffnet werden" | `xattr -dr com.apple.quarantine ~/Downloads/Hermes-Portal-macOS.pkg` vor dem Doppelklick. |
+| macOS: „Beschädigt" oder „kann nicht geöffnet werden" | `xattr -dr com.apple.quarantine "/Applications/Hermes Portal.app"`, danach neu starten. |
 | Windows SmartScreen-Warnung | *Weitere Informationen* → *Trotzdem ausführen*. Wir haben kein EV-Code-Signing-Cert. |
 | HA-Add-on Find-IP zeigt Container-Subnetz | Portal läuft im HA-Docker-Netz — manuelles LAN-Subnetz (`192.168.x`) im Scan-Feld eingeben. |
 | Mac-App startet nicht (1 s offen, dann zu) | `cat ~/Desktop/hermes-portal-trace.log` zeigt, an welcher Stelle es klemmt. |

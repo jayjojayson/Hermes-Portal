@@ -49,13 +49,6 @@ def _load_all() -> None:
                 continue
 
 
-def reload() -> None:
-    """Cache leeren und neu laden (nach Hot-Edit der .json-Dateien)."""
-    with _LOCK:
-        _TRANSLATIONS.clear()
-    _load_all()
-
-
 def t(key: str, lang: str = "en") -> str:
     """Liefert die Übersetzung; fällt zurück auf en → key."""
     _load_all()
