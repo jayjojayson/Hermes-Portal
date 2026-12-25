@@ -3,6 +3,11 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.5
+
+- **🎤 Mikrofon:** Aus Aufnahmen wird mit Hermes ab 1.0 wieder Text.
+- **🤖 Modellliste** ist wieder vollständig.
+
 ## 1.5.4
 
 - **🗑️ Kanban aufräumen:** Karten löschen, erledigte mit einem Klick oder

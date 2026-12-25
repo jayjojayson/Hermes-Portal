@@ -16,6 +16,25 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.5] — 2026-12-25
+
+🎤 **Voice input and the model list work again with Hermes 1.0 and later.**
+
+### Fixed
+- **Chat / microphone:** recordings were not turned into text ("No module named
+  'tools.transcription_tools'") when the browser itself delivers no live text. Newer Hermes
+  versions moved their Python environment, so the Portal used the system Python. It now
+  finds the environment Hermes itself uses.
+- **Chat / model list:** for the same reason models were missing and the list only came from
+  `config.yaml`. MCP and live replies through the local gateway now look there too.
+- **After a Hermes update** the Portal looks for the right Python again, without a restart.
+
+### Changed
+- **Speech recognition errors** name the actual cause and the Python in use. If the first
+  transcription takes too long, the message says that the model may still be downloading.
+
+---
+
 ## [1.5.4] — 2026-12-25
 
 🧹 **Kanban: delete cards and clean up "Done". Chat: notes into the running reply, search across all messages, context gauge and full width on phones.**

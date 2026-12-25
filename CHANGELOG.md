@@ -16,6 +16,25 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.5] — 2026-12-25
+
+🎤 **Spracheingabe und Modellliste funktionieren wieder mit Hermes ab 1.0.**
+
+### Fixed
+- **Chat / Mikrofon:** Aus der Aufnahme wurde kein Text („No module named
+  'tools.transcription_tools'“), wenn der Browser selbst keinen Live-Text liefert. Neuere
+  Hermes-Versionen haben ihre Python-Umgebung verschoben, das Portal nahm deshalb das
+  Python des Systems. Es findet jetzt die Umgebung, die Hermes selbst benutzt.
+- **Chat / Modellliste:** Aus demselben Grund fehlten Modelle, die Liste kam nur noch aus der
+  `config.yaml`. Auch MCP und Live-Antworten über das lokale Gateway suchen jetzt dort.
+- **Nach einem Hermes-Update** sucht das Portal das passende Python neu, ohne Neustart.
+
+### Changed
+- **Fehlermeldungen der Spracherkennung** nennen die eigentliche Ursache und das benutzte
+  Python. Dauert die erste Umwandlung zu lange, steht dort, dass eventuell noch das Modell lädt.
+
+---
+
 ## [1.5.4] — 2026-12-25
 
 🧹 **Kanban: Karten löschen und „Erledigt“ aufräumen. Chat: Hinweise in die laufende Antwort, Suche in allen Nachrichten, Kontext-Anzeige und volle Breite auf dem Handy.**

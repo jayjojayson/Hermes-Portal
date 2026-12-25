@@ -358,19 +358,41 @@ def _json_line(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+# Gibt mögliche Python-Pfade zeilenweise aus: $1 = Hermes-Befehl, $2 = Hermes-Ordner.
+# Neuere Hermes-Versionen (ab 1.0) haben kein venv mehr im Programmordner. Sie legen je
+# Installation eine Umgebung unter installs/<Schlüssel>/environments/ an und notieren die
+# gültige in facts.json. Der Schlüssel ist der SHA-256 des Programmordners.
+_FIND_PYTHONS = r"""
+recorded() {
+  [ -f "$1" ] || return 0
+  tr -d '\n' < "$1" | grep -o '"environment"[^"]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | while IFS= read -r e; do
+    [ -x "$e/bin/python" ] && echo "$e/bin/python"
+  done
+}
+root=$(cd "$2/hermes-agent" 2>/dev/null && pwd -P)
+if [ -n "$root" ]; then
+  key=$(printf %s "$root" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
+  recorded "$2/installs/$key/facts.json"
+fi
+p=$(command -v "$1")
+if [ -n "$p" ]; then
+  p=$(readlink -f "$p" 2>/dev/null || echo "$p")
+  d=$(dirname "$p"); [ -x "$d/python" ] && echo "$d/python"
+  # Das Startskript von pip/uv verrät das richtige Python in der ersten Zeile.
+  head -c 300 "$p" | head -n 1 | sed -n "s/^#! *//p"
+  sed -n "s/^ *exec *\"\{0,1\}\([^\" ]*\/\)hermes[\" ].*/\1python/p" "$p" 2>/dev/null | head -n 1
+fi
+for f in "$2"/installs/*/facts.json; do recorded "$f"; done
+exit 0
+"""
+
+
 def _hermes_pythons() -> List[str]:
     """Mögliche Python-Pfade von Hermes, der wahrscheinlichste zuerst."""
     cfg = get_config()
     home = cfg.hermes_home.rstrip("/")
     found: List[str] = []
-    # Das Startskript von pip/uv verrät das richtige Python in der ersten Zeile.
-    script = (
-        'p=$(command -v "$1") || exit 0; p=$(readlink -f "$p" 2>/dev/null || echo "$p"); '
-        'd=$(dirname "$p"); [ -x "$d/python" ] && echo "$d/python"; '
-        'head -c 300 "$p" | head -n 1 | sed -n "s/^#! *//p"; '
-        'sed -n "s/^ *exec *\\"\\{0,1\\}\\([^\\" ]*\\/\\)hermes[\\" ].*/\\1python/p" "$p" 2>/dev/null | head -n 1'
-    )
-    res = get_client().run(["sh", "-c", script, "sh", cfg.hermes_bin], timeout=15)
+    res = get_client().run(["sh", "-c", _FIND_PYTHONS, "sh", cfg.hermes_bin, home], timeout=15)
     for line in (res.stdout or "").splitlines():
         cand = line.strip()
         if cand.startswith("/") and "python" in cand.rsplit("/", 1)[-1] and " " not in cand:

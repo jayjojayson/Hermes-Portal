@@ -397,7 +397,9 @@ def _db_path() -> str:
     return get_config().hermes_path("state.db")
 
 
-def _python_candidates() -> List[str]:
+def _python_candidates(hermes_python_first: bool = False) -> List[str]:
+    if hermes_python_first:
+        return hermes_live._hermes_pythons() + ["python"]
     home = get_config().hermes_home.rstrip("/")
     return [
         "python3",
@@ -412,30 +414,45 @@ def run_host_script(script: str, *args: str, timeout: int = 30,
     """Führt ein kleines Python-Skript auf dem Agent-Host aus und liefert sein JSON.
 
     Das Skript muss als letzte Zeile genau ein JSON-Objekt ausgeben. Mit
-    ``hermes_python_first`` wird zuerst das Python aus Hermes' eigenem venv
-    probiert (nötig, wenn das Skript ``hermes_cli`` importiert).
+    ``hermes_python_first`` wird zuerst das Python aus Hermes' eigener Umgebung
+    probiert (nötig, wenn das Skript Hermes-Module importiert). Meldet das Skript
+    ``"code": "noimport"``, war es das falsche Python und das nächste ist dran.
     """
     client = get_client()
     key = f"{client.mode}:{get_config().agent_host}:{int(hermes_python_first)}"
-    if key in _PYTHON_CACHE:
-        candidates = [_PYTHON_CACHE[key]]
-    else:
-        candidates = _python_candidates()
-        if hermes_python_first:
-            candidates = candidates[1:3] + [candidates[0], candidates[3]]
     last_err = ""
-    for py in candidates:
+    noimport: Optional[Dict[str, Any]] = None
+    tried = set()
+
+    def attempts():
+        # Das gemerkte Python kann nach einem Hermes-Update fehlen, dann neu suchen
+        if key in _PYTHON_CACHE:
+            yield _PYTHON_CACHE[key]
+        yield from _python_candidates(hermes_python_first)
+
+    for py in attempts():
+        if py in tried:
+            continue
+        tried.add(py)
         res = client.run([py, "-c", script, *args], timeout=timeout)
         out = (res.stdout or "").strip()
         last = out.splitlines()[-1] if out else ""
         if last.startswith("{"):
-            _PYTHON_CACHE[key] = py
             try:
-                return json.loads(last)
+                data = json.loads(last)
             except ValueError as ex:
                 return {"error": f"Ungültige Antwort vom Agent-Host: {ex}"}
+            if data.get("code") == "noimport":
+                noimport = noimport or data     # der erste Kandidat ist der wahrscheinlichste
+                continue
+            _PYTHON_CACHE[key] = py
+            return data
+        if res.returncode == -1 and "Timeout nach" in (res.stderr or ""):
+            return {"error": f"Zeitüberschreitung nach {timeout} s beim Zugriff auf {what}.", "code": "timeout"}
         last_err = (res.stderr or res.stdout or "").strip()[-300:]
     _PYTHON_CACHE.pop(key, None)
+    if noimport:
+        return noimport
     return {"error": f"Konnte {what} nicht lesen (kein passendes Python 3 auf dem "
                      f"Agent-Host gefunden?) {last_err}".strip(), "code": "nopython"}
 
@@ -1003,12 +1020,15 @@ def out(obj):
 
 
 try:
-    try:
+    import importlib.util
+    # Neuer Ort seit Hermes 1.0. Fehlt dort nur eine Abhängigkeit, soll genau das gemeldet werden.
+    if importlib.util.find_spec("speech") and importlib.util.find_spec("speech.transcription"):
         from speech.transcription.transcriber import transcribe_audio
-    except ImportError:
+    else:
         from tools.transcription_tools import transcribe_audio
 except Exception as ex:
-    out({"error": "Hermes-Spracherkennung nicht gefunden: %s" % ex, "code": "noimport"})
+    out({"error": "Die Spracherkennung von Hermes lässt sich nicht laden (%s, Python: %s)" % (ex, sys.executable),
+         "code": "noimport"})
     sys.exit(0)
 try:
     r = transcribe_audio(path) or {}
@@ -1037,8 +1057,12 @@ def transcribe(data: bytes, ext: str) -> Dict[str, Any]:
     if not client.write_bytes(path, data):
         return {"error": "Die Aufnahme konnte nicht zum Agent-Host übertragen werden."}
     try:
-        return run_host_script(_TRANSCRIBE_SCRIPT, path, cfg.hermes_home, timeout=170,
-                               hermes_python_first=True, what="die Sprachaufnahme")
+        res = run_host_script(_TRANSCRIBE_SCRIPT, path, cfg.hermes_home, timeout=170,
+                              hermes_python_first=True, what="die Sprachaufnahme")
+        if res.get("code") == "timeout":
+            res["error"] = ("Hermes hat nach 170 Sekunden noch keinen Text geliefert. Beim ersten Mal lädt die lokale "
+                            "Spracherkennung eventuell noch ihr Modell. Versuche es in ein paar Minuten noch einmal.")
+        return res
     finally:
         client.remove(path)
 
