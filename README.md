@@ -397,7 +397,7 @@ not the Portal. Allowing it in the site settings is usually not enough.
 **Microphone is on, but no text appears?** Live text comes from the browser's
 speech recognition. In Chrome that is an online service, and some browsers do not
 have it. The chat therefore also records your speech. If no live text arrives,
-Hermes transcribes the recording when you stop. This requires speech-to-text
+Hermes transcribes the recording once you stop speaking or click the microphone. This requires speech-to-text
 (`stt`) to be set up in Hermes. The line below the input shows whether sound is
 arriving and what went wrong.
 

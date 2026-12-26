@@ -2380,6 +2380,7 @@ function quickPrompt(text) {
 }
 
 function sendMessage() {
+    if (_mic) { _mic.send = true; stopMic(); return; }     // erst den gesprochenen Text abwarten
     var ta = document.getElementById('chat-textarea');
     var text = ta.value.trim();
     if (!text && pendingFiles.length === 0) return;
@@ -3149,12 +3150,19 @@ function renderModelChip() {
 }
 
 // Wie voll ist das Gedächtnis dieser Unterhaltung? Hermes meldet das nach jeder Live-Antwort.
-function renderContext() {
-    var chip = document.getElementById('context-chip'), sid = state.sessionId;
+function currentContext() {
+    var sid = state.sessionId;
     var c = state.context && state.context.sid === sid ? state.context : (state.modelInfo || {}).sid === sid && sid ? (state.modelInfo.session || {}).context : null;
-    chip.classList.toggle('hidden', !(c && c.max));
-    if (!c || !c.max) return;
-    var pct = Math.min(100, Math.round(c.used / c.max * 100));
+    return c && c.max ? c : null;
+}
+
+function contextPercent(c) { return Math.min(100, Math.round(c.used / c.max * 100)); }
+
+function renderContext() {
+    var chip = document.getElementById('context-chip'), c = currentContext();
+    chip.classList.toggle('hidden', !c);
+    if (!c) return;
+    var pct = contextPercent(c);
     chip.style.setProperty('--pct', pct + '%');
     chip.classList.toggle('full', pct >= 80);
     document.getElementById('context-chip-text').textContent = pct + ' %';
@@ -3495,6 +3503,65 @@ function fmtTok(n) {
     return String(n);
 }
 
+// /usage und /status. Kontext und Tempo stehen vorn, danach die Summen der Session.
+function showUsage(cmd) {
+    var sid = state.sessionId;
+    var load = sid ? api('/api/chat/sessions/' + encodeURIComponent(sid) + '/speed').catch(function () { return {}; })
+        : Promise.resolve({});
+    load.then(function (now) { if (state.sessionId === sid) renderUsage(cmd, now); });
+}
+
+function usageNowRows(now) {
+    var c = currentContext(), rows = [];
+    if (c) {
+        rows.push('| Kontext belegt | **' + contextPercent(c) + ' %** (' + fmtTok(c.used) + ' von ' + fmtTok(c.max) + ') |');
+    } else if (now.context_used) {
+        rows.push('| Kontext belegt | ' + fmtTok(now.context_used) + ' (Größe unbekannt) |');
+    }
+    if (now.tok_s) {
+        rows.push('| Tempo der letzten Antwort | **' + (now.exact ? '' : '≈ ') + fmtSpeed(now.tok_s) + ' tok/s** |');
+        if (now.calls > 1) rows.push('| Tempo im Schnitt (letzte ' + now.calls + ' Aufrufe) | ' + (now.exact ? '' : '≈ ') + fmtSpeed(now.avg_tok_s) + ' tok/s |');
+    }
+    return rows;
+}
+
+function fmtSpeed(v) { return (+v).toLocaleString(window.HP_LANG || 'de', { maximumFractionDigits: 1 }); }
+
+function renderUsage(cmd, now) {
+    var s = state.sessionMeta || findSession(state.sessionId);
+    var eff = effectiveModel();
+    var lines = [];
+    if (!state.sessionId || !s) {
+        lines.push('**Neue Session** (noch keine Nachricht gesendet)');
+    } else {
+        var tokIn = (+s.input_tokens || 0) + (+s.cache_read_tokens || 0) + (+s.cache_write_tokens || 0);
+        if (cmd === '/status') {
+            lines.push('**' + sessionTitle(s) + '**', '', '| | |', '|---|---|',
+                '| Session-ID | `' + s.id + '` |',
+                '| Quelle | ' + (s.source || '–') + ' |',
+                '| Gestartet | ' + (s.started_at ? formatTs(s.started_at) : '–') + ' |',
+                '| Nachrichten | ' + (s.message_count || state.messages.length) + ' |',
+                '| Arbeitsordner | ' + (s.cwd ? '`' + s.cwd + '`' : '–') + ' |',
+                '| Zuletzt genutztes Modell | ' + (s.model ? '`' + s.model + '`' : '–') + ' |');
+        } else {
+            lines.push('**Token-Verbrauch dieser Session**', '', '| | |', '|---|---|');
+        }
+        lines.push.apply(lines, usageNowRows(now));
+        lines.push('| Tokens Input (inkl. Cache) | ' + fmtTok(tokIn) + ' |',
+            '| davon aus dem Cache | ' + fmtTok(s.cache_read_tokens) + ' |',
+            '| Tokens Output | ' + fmtTok(s.output_tokens) + ' |');
+        if (+s.reasoning_tokens) lines.push('| davon Reasoning | ' + fmtTok(s.reasoning_tokens) + ' |');
+        lines.push('| API-Calls | ' + (s.api_call_count || 0) + ' |');
+        if (s.estimated_cost_usd != null && s.estimated_cost_usd !== '') {
+            lines.push('| Geschätzte Kosten | $' + (+s.estimated_cost_usd).toFixed(4) + ' |');
+        }
+    }
+    lines.push('', '🧠 Nächste Antwort mit `' + (eff.model || '?') + '`' + (eff.provider ? ' (' + eff.provider + ')' : '') +
+        (eff.scope === 'session' ? ' – nur diese Session' : ' – Standard') + (eff.reasoning ? ' · 💭 ' + eff.reasoning : ''));
+    if ((state.modelInfo || {}).yolo) lines.push('⚡ Yolo-Modus ist an (Befehle ohne Rückfrage).');
+    addLocalNote(lines.join('\n'));
+}
+
 function runSlashCommand(text) {
     var m = text.match(/^(\/\S+)\s*([\s\S]*)$/);
     var name = (m ? m[1] : text).toLowerCase();
@@ -3575,40 +3642,9 @@ function runSlashCommand(text) {
         return;
     }
     case '/status':
-    case '/usage': {
-        var s = state.sessionMeta || findSession(state.sessionId);
-        var eff = effectiveModel();
-        var lines = [];
-        if (!state.sessionId || !s) {
-            lines.push('**Neue Session** (noch keine Nachricht gesendet)');
-        } else {
-            var tokIn = (+s.input_tokens || 0) + (+s.cache_read_tokens || 0) + (+s.cache_write_tokens || 0);
-            if (c.cmd === '/status') {
-                lines.push('**' + sessionTitle(s) + '**', '', '| | |', '|---|---|',
-                    '| Session-ID | `' + s.id + '` |',
-                    '| Quelle | ' + (s.source || '–') + ' |',
-                    '| Gestartet | ' + (s.started_at ? formatTs(s.started_at) : '–') + ' |',
-                    '| Nachrichten | ' + (s.message_count || state.messages.length) + ' |',
-                    '| Arbeitsordner | ' + (s.cwd ? '`' + s.cwd + '`' : '–') + ' |',
-                    '| Zuletzt genutztes Modell | ' + (s.model ? '`' + s.model + '`' : '–') + ' |');
-            } else {
-                lines.push('**Token-Verbrauch dieser Session**', '', '| | |', '|---|---|');
-            }
-            lines.push('| Tokens Input (inkl. Cache) | ' + fmtTok(tokIn) + ' |',
-                '| davon aus dem Cache | ' + fmtTok(s.cache_read_tokens) + ' |',
-                '| Tokens Output | ' + fmtTok(s.output_tokens) + ' |');
-            if (+s.reasoning_tokens) lines.push('| davon Reasoning | ' + fmtTok(s.reasoning_tokens) + ' |');
-            lines.push('| API-Calls | ' + (s.api_call_count || 0) + ' |');
-            if (s.estimated_cost_usd != null && s.estimated_cost_usd !== '') {
-                lines.push('| Geschätzte Kosten | $' + (+s.estimated_cost_usd).toFixed(4) + ' |');
-            }
-        }
-        lines.push('', '🧠 Nächste Antwort mit `' + (eff.model || '?') + '`' + (eff.provider ? ' (' + eff.provider + ')' : '') +
-            (eff.scope === 'session' ? ' – nur diese Session' : ' – Standard') + (eff.reasoning ? ' · 💭 ' + eff.reasoning : ''));
-        if ((state.modelInfo || {}).yolo) lines.push('⚡ Yolo-Modus ist an (Befehle ohne Rückfrage).');
-        addLocalNote(lines.join('\n'));
+    case '/usage':
+        showUsage(c.cmd);
         return;
-    }
     case '/retry': {
         var last = null;
         for (var k = state.messages.length - 1; k >= 0; k--) {
@@ -3736,10 +3772,13 @@ function setupDragDrop() {
 //  2. Parallel eine kurze Aufnahme: Liefert der Browser keinen Text,
 //     wandelt Hermes sie um – mit derselben Spracherkennung wie bei
 //     Telegram-Sprachnachrichten (v1.4.7).
+//  Chrome beendet den Live-Text mancherorts nach einer Sekunde ohne Fehler.
+//  Dann endet die Aufnahme von selbst, sobald man aufhört zu sprechen (v1.5.6).
 // ---------------------------------------------------------------------
 var _mic = null;                    // aktive Aufnahme, sonst null
 var MIC_MAX_MS = 5 * 60 * 1000;
 var MIC_SILENCE = 0.01;             // Spitzenpegel, ab dem ein Signal als Ton gilt
+var MIC_PAUSE_MS = 2500;            // so lange Stille nach dem Sprechen beendet die Aufnahme
 
 function toggleMic() { if (_mic) stopMic(); else startMic(); }
 
@@ -3782,7 +3821,8 @@ function startMic() {
         else explainMicError('');
         return;
     }
-    var mic = _mic = { text: '', peak: 0, chunks: [], stopping: false, live: false, base: '' };
+    var mic = _mic = { text: '', peak: 0, chunks: [], stopping: false, live: false, base: '',
+                       sid: state.sessionId, spoke: 0, lastLoud: 0, partial: false, send: false };
     document.getElementById('mic-btn').classList.add('recording');
     setMicStatus('🎤 Mikrofon wird geöffnet …');
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
@@ -3810,17 +3850,25 @@ function startMic() {
 // Pegel mitlesen, damit ein stummes Eingabegerät sofort auffällt
 function watchMicLevel(mic) {
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) { mic.peak = 1; return; }
+    if (!AC) { mic.peak = 1; mic.unmeasured = true; return; }
     mic.audio = new AC();
     if (mic.audio.state === 'suspended') mic.audio.resume().catch(function () { /* unten behandelt */ });
     var analyser = mic.audio.createAnalyser();
-    analyser.fftSize = 1024;
+    analyser.fftSize = 2048;
     mic.audio.createMediaStreamSource(mic.stream).connect(analyser);
-    var buf = new Uint8Array(analyser.fftSize), started = Date.now();
+    var buf = new Uint8Array(analyser.fftSize), started = Date.now(), floor = null;
     mic.levelTimer = setInterval(function () {
-        if (mic.audio.state !== 'running') { mic.peak = 1; return; }   // nicht messbar
+        mic.unmeasured = mic.audio.state !== 'running';
+        if (mic.unmeasured) { mic.peak = 1; showMicState(mic); return; }
         analyser.getByteTimeDomainData(buf);
-        for (var i = 0; i < buf.length; i++) mic.peak = Math.max(mic.peak, Math.abs(buf[i] - 128) / 128);
+        var level = 0;
+        for (var i = 0; i < buf.length; i++) level = Math.max(level, Math.abs(buf[i] - 128) / 128);
+        mic.peak = Math.max(mic.peak, level);
+        // Grundrauschen: fällt sofort, steigt langsam. Sprache liegt deutlich darüber.
+        floor = floor === null || level < floor ? level : floor + (level - floor) * 0.02;
+        if (level > Math.max(0.03, floor * 3)) { mic.spoke++; mic.lastLoud = Date.now(); }
+        // Mit Live-Text beendet der Browser selbst, sonst zählt die Sprechpause
+        if (mic.spoke > 1 && (!mic.text || mic.partial) && Date.now() - mic.lastLoud > MIC_PAUSE_MS) { stopMic(); return; }
         mic.silent = mic.peak < MIC_SILENCE && Date.now() - started > 3000;
         showMicState(mic);
     }, 150);
@@ -3829,8 +3877,8 @@ function watchMicLevel(mic) {
 function showMicState(mic) {
     if (mic !== _mic || mic.stopping) return;
     setMicStatus(mic.silent ? '🔇 Es kommt kein Ton an' + (mic.device ? ' von „' + mic.device + '“' : '') + '. Ist das richtige Mikrofon gewählt?'
-        : mic.live ? '🎤 Ich höre zu … Klick auf das Mikrofon beendet die Aufnahme.'
-        : '🎤 Aufnahme läuft … Der Text erscheint nach dem Klick auf das Mikrofon.');
+        : mic.unmeasured ? '🎤 Ich höre zu … Klicke auf das Mikrofon, wenn du fertig bist.'
+        : '🎤 Ich höre zu … Wenn du fertig bist, warte kurz oder klicke auf das Mikrofon.');
 }
 
 function startLiveSpeech(mic, SR) {
@@ -3855,15 +3903,24 @@ function startLiveSpeech(mic, SR) {
         mic.live = false;
         mic.liveEnded = true;
         if (mic.stopping) { closeRecorder(mic); return; }
-        if (mic.text) stopMic(); else showMicState(mic);
+        if (mic.text && Date.now() - mic.lastLoud > 1000) { stopMic(); return; }
+        // Mitten im Satz abgebrochen: weiter aufnehmen, Hermes wandelt dann alles um
+        mic.partial = !!mic.text;
+        showMicState(mic);
     };
     try { rec.start(); mic.rec = rec; mic.live = true; } catch (e) { mic.liveEnded = true; }
 }
 
 function insertSpokenText(mic, text) {
     var ta = document.getElementById('chat-textarea');
-    ta.value = mic.base + (mic.base && !/\s$/.test(mic.base) ? ' ' : '') + text;
+    ta.value = mic.shown = mic.base + (mic.base && !/\s$/.test(mic.base) ? ' ' : '') + text;
     autoResize(ta);
+}
+
+// Text steht im Eingabefeld. Wurde während der Aufnahme auf Senden geklickt, geht er jetzt raus.
+function micDone(mic) {
+    document.getElementById('chat-textarea').focus();
+    if (mic.send && state.sessionId === mic.sid) sendMessage();
 }
 
 function stopMic() {
@@ -3899,9 +3956,9 @@ function finishMic(mic) {
     if (mic.closed) return;
     var type = (mic.recorder && mic.recorder.mimeType) || 'audio/webm';
     releaseMic(mic);
-    if (mic.text || !mic.chunks.length) {
+    if (mic.text && !mic.partial || !mic.chunks.length) {
         setMicStatus('');
-        document.getElementById('chat-textarea').focus();
+        micDone(mic);
         return;
     }
     if (mic.peak < MIC_SILENCE) {
@@ -3912,14 +3969,23 @@ function finishMic(mic) {
     var btn = document.getElementById('mic-btn'), form = new FormData();
     form.append('audio', new Blob(mic.chunks, { type: type }), 'aufnahme');
     btn.disabled = true;
-    setMicStatus('⏳ Hermes wandelt die Aufnahme in Text um …');
+    form.append('lang', window.HP_LANG || '');
+    var since = Date.now(), showWait = function () {
+        setMicStatus('⏳ Hermes wandelt die Aufnahme in Text um … ' + Math.round((Date.now() - since) / 1000) + ' s');
+    };
+    showWait();
+    var waitTimer = setInterval(showWait, 1000);
     api('/api/chat/transcribe', { method: 'POST', body: form }).then(function (d) {
+        clearInterval(waitTimer);
         if (!d.text) { setMicStatus('🎤 In der Aufnahme wurde keine Sprache erkannt.'); return; }
-        mic.base = document.getElementById('chat-textarea').value;   // inzwischen Getipptes behalten
+        // Inzwischen Getipptes behalten, einen angefangenen Live-Text ersetzen
+        var now = document.getElementById('chat-textarea').value;
+        if (!mic.partial || now !== mic.shown) mic.base = now;
         insertSpokenText(mic, d.text);
         setMicStatus('');
-        document.getElementById('chat-textarea').focus();
+        micDone(mic);
     }).catch(function (e) {
+        clearInterval(waitTimer);
         setMicStatus('');
         addLocalNote('🎤 **Aus der Aufnahme wurde kein Text.**\n\n' +
             (mic.liveError ? '- Browser: Spracherkennung meldet `' + mic.liveError + '`\n' : '- Browser: kein Text geliefert\n') +

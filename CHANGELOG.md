@@ -16,6 +16,28 @@ Versionsschema: [SemVer](https://semver.org/lang/de/).
 
 ---
 
+## [1.5.6] — 2026-12-26
+
+🎤 **Spracheingabe ohne zweiten Klick, Kontext und tok/s in der Nutzungsliste.**
+
+### Added
+- **Chat / Nutzung:** Die Liste (Klick auf die Prozentzahl, `/usage` oder `/status`) zeigt jetzt
+  den belegten Kontext in Prozent und Tokens, dazu das Tempo der letzten Antwort und den
+  Schnitt der letzten Aufrufe in tok/s. Ältere Hermes-Versionen protokollieren die Wartezeit
+  bis zum ersten Token nicht, dort steht „≈“ vor dem Wert.
+- **Chat / Mikrofon:** Senden während der Aufnahme beendet sie und schickt den erkannten Text ab.
+
+### Fixed
+- **Chat / Mikrofon:** Chrome beendet seinen Live-Text manchmal nach einer Sekunde ohne
+  Fehlermeldung. Die Aufnahme lief dann weiter und Text kam erst nach einem zweiten Klick.
+  Jetzt endet sie von selbst, sobald du etwa 2,5 Sekunden nicht mehr sprichst, und Hermes
+  wandelt sie um. Die Anzeige zählt die Sekunden mit.
+- **Chat / Mikrofon:** Bricht der Live-Text mitten im Satz ab, geht der Rest nicht mehr verloren.
+- **Chat / Mikrofon:** Hermes bekommt die Sprache des Portals als Hinweis, damit kurze Sätze
+  nicht der falschen Sprache zugeordnet werden. Eine in Hermes eingestellte Sprache hat Vorrang.
+
+---
+
 ## [1.5.5] — 2026-12-25
 
 🎤 **Spracheingabe und Modellliste funktionieren wieder mit Hermes ab 1.0.**

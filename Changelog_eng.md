@@ -16,6 +16,28 @@ Versioning scheme: [SemVer](https://semver.org/).
 
 ---
 
+## [1.5.6] — 2026-12-26
+
+🎤 **Voice input without a second click, context and tok/s in the usage list.**
+
+### Added
+- **Chat / usage:** the list (click the percentage, `/usage` or `/status`) now shows the context
+  in use as a percentage and in tokens, plus the speed of the last reply and the average of
+  the latest calls in tok/s. Older Hermes versions do not log the wait for the first token;
+  the value is marked with "≈" there.
+- **Chat / microphone:** pressing Send while recording stops it and sends the recognised text.
+
+### Fixed
+- **Chat / microphone:** Chrome sometimes ends its live text after one second without an error.
+  The recording then kept running and text only appeared after a second click. It now stops by
+  itself once you have been silent for about 2.5 seconds, and Hermes transcribes it. The
+  status line counts the seconds.
+- **Chat / microphone:** if live text breaks off mid-sentence, the rest is no longer lost.
+- **Chat / microphone:** Hermes receives the Portal language as a hint so that short sentences are
+  not assigned to the wrong language. A language configured in Hermes takes precedence.
+
+---
+
 ## [1.5.5] — 2026-12-25
 
 🎤 **Voice input and the model list work again with Hermes 1.0 and later.**

@@ -1003,7 +1003,7 @@ def set_global_reasoning(level: str) -> Dict[str, Any]:
 # (``stt`` in config.yaml, ohne Einstellung meist lokales Whisper).
 _TRANSCRIBE_SCRIPT = r"""
 import json, os, sys
-path, home = sys.argv[1], sys.argv[2]
+path, home, lang = sys.argv[1], sys.argv[2], sys.argv[3]
 os.environ.setdefault("HERMES_HOME", home)
 p = os.path.join(home, "hermes-agent")
 if os.path.isdir(p) and p not in sys.path:
@@ -1013,6 +1013,10 @@ try:
     load_dotenv(os.path.join(home, ".env"), override=False)
 except Exception:
     pass
+# Kurze Sätze ordnet das lokale Whisper sonst leicht der falschen Sprache zu.
+# Eine Sprache aus Hermes' Konfiguration hat Vorrang.
+if lang:
+    os.environ.setdefault("HERMES_LOCAL_STT_LANGUAGE", lang)
 
 
 def out(obj):
@@ -1046,7 +1050,7 @@ finally:
 """
 
 
-def transcribe(data: bytes, ext: str) -> Dict[str, Any]:
+def transcribe(data: bytes, ext: str, lang: str = "") -> Dict[str, Any]:
     """Wandelt eine kurze Browser-Aufnahme auf dem Agent-Host in Text um."""
     cfg = get_config()
     client = get_client()
@@ -1057,7 +1061,7 @@ def transcribe(data: bytes, ext: str) -> Dict[str, Any]:
     if not client.write_bytes(path, data):
         return {"error": "Die Aufnahme konnte nicht zum Agent-Host übertragen werden."}
     try:
-        res = run_host_script(_TRANSCRIBE_SCRIPT, path, cfg.hermes_home, timeout=170,
+        res = run_host_script(_TRANSCRIBE_SCRIPT, path, cfg.hermes_home, lang, timeout=170,
                               hermes_python_first=True, what="die Sprachaufnahme")
         if res.get("code") == "timeout":
             res["error"] = ("Hermes hat nach 170 Sekunden noch keinen Text geliefert. Beim ersten Mal lädt die lokale "

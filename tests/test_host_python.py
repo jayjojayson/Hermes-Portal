@@ -79,3 +79,14 @@ def test_zeitueberschreitung_probiert_nicht_weiter(hermes):
     _environment(hermes, "0000000000000000")
     res = hermes_chat.run_host_script("import time; time.sleep(5)", timeout=1, hermes_python_first=True)
     assert res["code"] == "timeout"
+
+
+def test_sprache_als_hinweis(hermes, monkeypatch):
+    monkeypatch.delenv("HERMES_LOCAL_STT_LANGUAGE", raising=False)
+    root = _checkout(hermes)
+    _environment(hermes, _key(root))
+    (root / "speech" / "transcription" / "transcriber.py").write_text(
+        'import os\ndef transcribe_audio(path):\n'
+        '    return {"success": True, "transcript": os.getenv("HERMES_LOCAL_STT_LANGUAGE", "keine")}\n')
+    assert hermes_chat.transcribe(b"x", "webm", "de")["text"] == "de"
+    assert hermes_chat.transcribe(b"x", "webm")["text"] == "keine"

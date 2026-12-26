@@ -291,3 +291,50 @@ def available_dates() -> List[str]:
     if today not in found:
         found.insert(0, today)
     return found
+
+
+# ---- Tempo einer Session (v1.5.6) ------------------------------------
+# Liest nur das Ende von agent.log (und bei Bedarf agent.log.1).
+_SPEED_SCRIPT = r"""
+import json, os, re, sys
+logs_dir, sid, tail = sys.argv[1], sys.argv[2], 6 * 1024 * 1024
+CALL = re.compile(r"API call #\d+: .*?in=(\d+) out=(\d+) total=\d+ latency=([\d.]+)s(?:.*? ttft=([\d.]+)s)?")
+calls = []
+for name in ("agent.log.1", "agent.log"):
+    try:
+        with open(os.path.join(logs_dir, name), "rb") as f:
+            f.seek(max(0, os.path.getsize(f.name) - tail))
+            for raw in f:
+                if b"API call #" not in raw:
+                    continue
+                line = raw.decode("utf-8", "replace")
+                m = CALL.search(line) if "[" + sid + "]" in line else None
+                if m:
+                    calls.append([int(m.group(1)), int(m.group(2)), float(m.group(3)), float(m.group(4) or 0)])
+    except OSError:
+        continue
+print(json.dumps({"calls": calls[-10:]}))
+"""
+
+
+def session_speed(session_id: str) -> Dict[str, Any]:
+    """Tempo der letzten Aufrufe: ``{tok_s, avg_tok_s, calls, exact, context_used}``.
+
+    Neuere Hermes-Versionen nennen die Zeit bis zum ersten Token (``ttft``). Ohne sie zählt
+    die Wartezeit mit, der Wert ist dann zu niedrig (``exact: False``).
+    """
+    data = run_host_script(_SPEED_SCRIPT, get_config().hermes_path("logs"), session_id, what="das Tempo")
+    if data.get("error"):
+        return data
+    calls = data.get("calls") or []
+    if not calls:
+        return {"calls": 0}
+    exact = all(ttft > 0 for _, _, _, ttft in calls)
+    # Sehr kurze Aufrufe (nur ein Tool-Name) sagen nichts über das Tempo aus
+    timed = [(out, secs - (ttft if exact else 0)) for _, out, secs, ttft in calls]
+    timed = [(out, secs) for out, secs in timed if out >= 20 and secs >= 0.3]
+    res: Dict[str, Any] = {"calls": len(timed), "context_used": calls[-1][0] + calls[-1][1]}
+    if timed:
+        res.update(exact=exact, tok_s=round(timed[-1][0] / timed[-1][1], 1),
+                   avg_tok_s=round(sum(o for o, _ in timed) / sum(t for _, t in timed), 1))
+    return res

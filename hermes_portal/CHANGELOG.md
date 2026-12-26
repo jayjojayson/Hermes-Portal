@@ -3,6 +3,13 @@
 > Home Assistant Supervisor zeigt diese Datei beim Update.
 > Vollständige Projekt-History: siehe `CHANGELOG.md` im Repo-Root.
 
+## 1.5.6
+
+- **🎤 Mikrofon:** Die Aufnahme endet von selbst, wenn du aufhörst zu
+  sprechen, und der Text erscheint ohne zweiten Klick.
+- **📊 Nutzung im Chat:** Die Liste zeigt jetzt den belegten Kontext und das
+  Tempo in tok/s.
+
 ## 1.5.5
 
 - **🎤 Mikrofon:** Aus Aufnahmen wird mit Hermes ab 1.0 wieder Text.

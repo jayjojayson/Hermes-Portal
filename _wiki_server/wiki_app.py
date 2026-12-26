@@ -3640,6 +3640,15 @@ def api_chat_session_messages(session_id):
     return jsonify(data)
 
 
+@app.route("/api/chat/sessions/<session_id>/speed")
+def api_chat_session_speed(session_id):
+    """Tempo und Kontext der letzten Modell-Aufrufe einer Session (aus agent.log)."""
+    if not _hchat.valid_session_id(session_id):
+        return jsonify({"error": "Ungültige Session-ID"}), 400
+    res = hermes_usage.session_speed(session_id)
+    return jsonify(res), (502 if res.get("error") else 200)
+
+
 @app.route("/api/chat/sessions/<session_id>/export")
 def api_chat_session_export(session_id):
     """Unterhaltung als Markdown-Datei: Fragen und Antworten, ohne Tool-Ausgaben."""
@@ -3847,7 +3856,8 @@ def api_chat_transcribe():
         return jsonify({"error": "Die Aufnahme ist leer"}), 400
     if len(data) > _VOICE_MAX_BYTES:
         return jsonify({"error": "Die Aufnahme ist zu lang"}), 413
-    res = _hchat.transcribe(data, ext)
+    lang = request.form.get("lang", "")
+    res = _hchat.transcribe(data, ext, lang if lang in ("de", "en", "es", "fr") else "")
     return jsonify(res), (502 if res.get("error") else 200)
 
 

@@ -828,9 +828,10 @@ dann meist nicht.
 **Mikrofon ist an, aber es erscheint kein Text?** Den Live-Text liefert die
 Spracherkennung des Browsers. In Chrome ist das ein Online-Dienst, manche Browser
 haben sie gar nicht. Der Chat nimmt deshalb parallel auf. Kommt kein Live-Text,
-wandelt Hermes die Aufnahme nach dem Stoppen in Text um. Dafür muss in Hermes die
-Spracherkennung (`stt`) eingerichtet sein. Die Zeile unter der Eingabe zeigt, ob
-Ton ankommt und woran es sonst liegt.
+wandelt Hermes die Aufnahme in Text um, sobald du aufhörst zu sprechen oder auf
+das Mikrofon klickst. Dafür muss in Hermes die Spracherkennung (`stt`)
+eingerichtet sein. Die Zeile unter der Eingabe zeigt, ob Ton ankommt und woran es
+sonst liegt.
 
 ---
 
